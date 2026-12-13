@@ -10,9 +10,10 @@ import studio
 
 spark = studio.session()
 
-# Small executors: AQE aims for 1 MB shuffle partitions. Keep it.
-spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", "1m")
-spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes", "1m")
+# Small executors: AQE aims for 128 KB shuffle partitions. Keep it.
+spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", "128k")
+spark.conf.set("spark.sql.adaptive.coalescePartitions.minPartitionSize", "64k")
+spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes", "256k")
 spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionFactor", "2")
 
 events = (
