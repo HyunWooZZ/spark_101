@@ -136,9 +136,7 @@ func TestRunningOnlyInLiveApp(t *testing.T) {
 	if n := len(run.Running()); n != 0 {
 		t.Fatalf("%d jobs running after the smoke test, want 0", n)
 	}
-	for _, j := range run.Jobs {
-		if j.App > run.Live {
-			t.Fatalf("job %d in app %d after the live app %d", j.ID, j.App, run.Live)
-		}
+	if len(run.live) != 1 {
+		t.Fatalf("%d live applications, want 1 (the second Connect attempt)", len(run.live))
 	}
 }

@@ -25,10 +25,11 @@ type Run struct {
 	// its last tagged job started (dynamic allocation giving them back),
 	// in applications that ran tagged jobs.
 	ExecutorsReleased int
-	// Live is the application that started last: the only one whose jobs
-	// can still be running (a killed Connect server's jobs never end).
-	Live      int
-	liveStart int64
+	// live holds the applications whose jobs can still be running: of the
+	// attempts of one application (by name), the one that started last. A
+	// killed Connect server's jobs never get an end event.
+	live   map[int]bool
+	latest map[string]app // by application name
 	// Stages by "app/id.attempt"; only stages of the run's jobs.
 	Stages map[string]*Stage
 	// Plans are the physical plans of the SQL executions the run's jobs
@@ -81,7 +82,7 @@ func Read(dir, tag string, sessions ...string) (*Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	run := &Run{Tag: tag, Sessions: sessions, Stages: map[string]*Stage{}, Plans: map[string]string{}}
+	run := &Run{Tag: tag, Sessions: sessions, Stages: map[string]*Stage{}, Plans: map[string]string{}, latest: map[string]app{}}
 	for i, files := range apps {
 		p := parser{
 			app:    i,
@@ -99,9 +100,13 @@ func Read(dir, tag string, sessions ...string) (*Run, error) {
 			}
 		}
 		p.finish()
-		if p.start >= run.liveStart {
-			run.Live, run.liveStart = i, p.start
+		if cur, ok := run.latest[p.name]; !ok || p.start >= cur.start {
+			run.latest[p.name] = app{i, p.start}
 		}
+	}
+	run.live = map[int]bool{}
+	for _, a := range run.latest {
+		run.live[a.index] = true
 	}
 	return run, nil
 }
@@ -175,7 +180,8 @@ type parser struct {
 	app     int // index of the application's log, for keys across logs
 	first   int // index in run.Jobs of this application's first job
 	removed []int64
-	start   int64 // the application's start time
+	start   int64  // the application's start time
+	name    string // the application's name
 	tag     string
 	suffix  string
 	ops     []string // "_Session_<id>_Operation_" of the run's sessions
@@ -198,8 +204,9 @@ type event struct {
 		Result string `json:"Result"`
 	} `json:"Job Result"`
 
-	SubmissionTime int64 `json:"Submission Time"`
-	Timestamp      int64 `json:"Timestamp"`
+	SubmissionTime int64  `json:"Submission Time"`
+	AppName        string `json:"App Name"`
+	Timestamp      int64  `json:"Timestamp"`
 
 	// SparkListenerTaskEnd
 	StageID      *int64 `json:"Stage ID"`
@@ -301,7 +308,7 @@ func (p *parser) event(e *event) {
 		}
 
 	case e.Event == "SparkListenerApplicationStart":
-		p.start = e.Timestamp
+		p.start, p.name = e.Timestamp, e.AppName
 
 	case e.Event == "SparkListenerExecutorRemoved":
 		p.removed = append(p.removed, e.Timestamp)
@@ -374,12 +381,18 @@ func (p *parser) stage(id, attempt int64) *Stage {
 	return st
 }
 
-// Running is the run's jobs still running: those of the live application
+// app is one application's log and start time.
+type app struct {
+	index int
+	start int64
+}
+
+// Running is the run's jobs still running: those of live applications
 // without an end event.
 func (r *Run) Running() []Job {
 	var out []Job
 	for _, j := range r.Jobs {
-		if !j.Ended && j.App == r.Live {
+		if !j.Ended && r.live[j.App] {
 			out = append(out, j)
 		}
 	}
