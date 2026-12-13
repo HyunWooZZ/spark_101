@@ -8,7 +8,7 @@ A sequel to [Kafka Quest](https://github.com/HyunWooZZ/kafka_101): the events yo
 - **You write the code, without AI.** Python starters with `TODO`s, hints that point to concepts and docs, never answers.
 - **Real cluster.** Spark 4.1 on k3s through the Apache Spark Kubernetes Operator, in GitHub Codespaces.
 
-Status: the lab runs and passes its smoke test in CI; levels are next. See [Design](docs/design.md) and the [level map](docs/curriculum.md).
+Status: twenty levels in six groups (L1-L20), each verified in CI against reference solutions and wrong variants. See [Design](docs/design.md) and the [level map](docs/curriculum.md).
 
 ## Lab
 
