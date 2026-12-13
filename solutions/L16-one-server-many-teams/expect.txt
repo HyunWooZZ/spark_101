@@ -1,4 +1,8 @@
 # L16 · One Server, Many Teams
 starter L16-1 fail
-starter L16-2 pass
+starter L16-2 fail
+starter L16-3 pass
 reference L16-1 pass
+reference L16-2 pass
+# FAIR between pools, but both threads in the "default" pool: still FIFO.
+fair-only L16-2 fail

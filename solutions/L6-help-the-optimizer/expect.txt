@@ -1,8 +1,12 @@
 # L6 · Help the Optimizer
 starter L6-1 fail
 starter L6-2 fail
-starter L6-3 pass
+starter L6-3 fail
+starter L6-4 pass
 reference L6-1 pass
 reference L6-2 pass
+reference L6-3 pass
 # A pandas UDF is faster than a row UDF, and still Python in the hot path.
 pandas-udf L6-1 fail
+# Turning ANSI off brings Spark 3's silent overflow back: wrong numbers.
+ansi-off L6-3 fail

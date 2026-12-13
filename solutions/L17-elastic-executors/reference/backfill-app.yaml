@@ -19,3 +19,4 @@ spec:
     spark.dynamicAllocation.maxExecutors: "2"
     spark.dynamicAllocation.executorIdleTimeout: "15s"
     spark.dynamicAllocation.shuffleTracking.timeout: "15s"
+    spark.dynamicAllocation.cachedExecutorIdleTimeout: "15s"
