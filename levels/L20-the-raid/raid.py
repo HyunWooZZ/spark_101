@@ -22,7 +22,7 @@ spark.conf.set("spark.sql.adaptive.coalescePartitions.minPartitionSize", "64k")
 def explore():
     """An analyst's what-if, started beside the job."""
     try:
-        print("exploration:", spark.range(10**12).select(F.sum("id")).collect()[0][0])
+        print("exploration:", spark.range(10**12).select(F.sum(F.col("id") % 7)).collect()[0][0])
     except Exception as e:  # noqa: BLE001
         print(f"exploration stopped: {type(e).__name__}")
 
