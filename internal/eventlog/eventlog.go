@@ -25,6 +25,10 @@ type Run struct {
 	// its last tagged job started (dynamic allocation giving them back),
 	// in applications that ran tagged jobs.
 	ExecutorsReleased int
+	// Live is the application that started last: the only one whose jobs
+	// can still be running (a killed Connect server's jobs never end).
+	Live      int
+	liveStart int64
 	// Stages by "app/id.attempt"; only stages of the run's jobs.
 	Stages map[string]*Stage
 	// Plans are the physical plans of the SQL executions the run's jobs
@@ -34,6 +38,7 @@ type Run struct {
 
 type Job struct {
 	ID          int64
+	App         int   // index of the application's log
 	ExecutionID int64 // -1 when the job is not part of a SQL execution
 	Submitted   int64 // submission time, ms since the epoch
 	StageIDs    []int64
@@ -94,6 +99,9 @@ func Read(dir, tag string, sessions ...string) (*Run, error) {
 			}
 		}
 		p.finish()
+		if p.start >= run.liveStart {
+			run.Live, run.liveStart = i, p.start
+		}
 	}
 	return run, nil
 }
@@ -167,6 +175,7 @@ type parser struct {
 	app     int // index of the application's log, for keys across logs
 	first   int // index in run.Jobs of this application's first job
 	removed []int64
+	start   int64 // the application's start time
 	tag     string
 	suffix  string
 	ops     []string // "_Session_<id>_Operation_" of the run's sessions
@@ -257,7 +266,7 @@ func (p *parser) file(path string) error {
 
 func relevant(line []byte) bool {
 	s := string(line[:min(len(line), 120)])
-	for _, k := range []string{"SparkListenerJobStart", "SparkListenerJobEnd", "SparkListenerTaskEnd", "SparkListenerExecutorRemoved",
+	for _, k := range []string{"SparkListenerJobStart", "SparkListenerJobEnd", "SparkListenerTaskEnd", "SparkListenerExecutorRemoved", "SparkListenerApplicationStart",
 		"SparkListenerStageSubmitted", "SparkListenerSQLExecutionStart", "SparkListenerSQLAdaptiveExecutionUpdate"} {
 		if strings.Contains(s, k) {
 			return true
@@ -286,10 +295,13 @@ func (p *parser) event(e *event) {
 			p.first = len(p.run.Jobs)
 		}
 		p.jobs[*e.JobID] = len(p.run.Jobs)
-		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, ExecutionID: exec, Submitted: e.SubmissionTime, StageIDs: e.StageIDs})
+		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, App: p.app, ExecutionID: exec, Submitted: e.SubmissionTime, StageIDs: e.StageIDs})
 		for _, s := range e.StageIDs {
 			p.stages[s] = true
 		}
+
+	case e.Event == "SparkListenerApplicationStart":
+		p.start = e.Timestamp
 
 	case e.Event == "SparkListenerExecutorRemoved":
 		p.removed = append(p.removed, e.Timestamp)
@@ -362,6 +374,18 @@ func (p *parser) stage(id, attempt int64) *Stage {
 	return st
 }
 
+// Running is the run's jobs still running: those of the live application
+// without an end event.
+func (r *Run) Running() []Job {
+	var out []Job
+	for _, j := range r.Jobs {
+		if !j.Ended && j.App == r.Live {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
 // SLIs measures the run. Durations are wall-clock and only used as a ratio
 // within one stage (skew); everything else is a count Spark reports
 // deterministically.
@@ -386,11 +410,7 @@ func (r *Run) SLIs() map[string]float64 {
 		"sort_merge_joins":    0,
 		"broadcast_joins":     0,
 	}
-	for _, j := range r.Jobs {
-		if !j.Ended {
-			m["jobs_unfinished"]++
-		}
-	}
+	m["jobs_unfinished"] = float64(len(r.Running()))
 	for _, st := range r.Stages {
 		if st.Attempt > 0 {
 			m["stages_retried"]++

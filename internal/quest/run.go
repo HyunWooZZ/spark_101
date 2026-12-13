@@ -250,11 +250,7 @@ func (r *Runner) eventLog(ctx context.Context, tag string, sessions ...string) (
 		if err != nil {
 			return nil, err
 		}
-		ended := true
-		for _, j := range run.Jobs {
-			ended = ended && j.Ended
-		}
-		if ended || time.Now().After(deadline) {
+		if len(run.Running()) == 0 || time.Now().After(deadline) {
 			return run, nil
 		}
 		select {
@@ -279,16 +275,14 @@ func sessions(dir string) []string {
 // do not slow down the next run.
 func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 	n := 0
-	for _, j := range er.Jobs {
-		if j.Ended {
-			continue
-		}
+	client := &http.Client{Timeout: 5 * time.Second}
+	for _, j := range er.Running() {
 		url := fmt.Sprintf("http://%s/jobs/job/kill/?id=%d", UIAddr, j.ID)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
 		if err != nil {
 			continue
 		}
-		if resp, err := http.DefaultClient.Do(req); err == nil {
+		if resp, err := client.Do(req); err == nil {
 			resp.Body.Close()
 			n++
 		}
@@ -306,13 +300,7 @@ func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 		if err != nil {
 			break
 		}
-		running := 0
-		for _, j := range left.Jobs {
-			if !j.Ended {
-				running++
-			}
-		}
-		if running == 0 {
+		if len(left.Running()) == 0 {
 			return
 		}
 	}

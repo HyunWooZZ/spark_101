@@ -125,3 +125,20 @@ func TestReadBySession(t *testing.T) {
 		t.Fatalf("by session: %d jobs; by tag: %d", len(got.Jobs), len(tagged.Jobs))
 	}
 }
+
+// The smoke test killed the first server attempt: its jobs cannot be
+// running, whatever their end events say.
+func TestRunningOnlyInLiveApp(t *testing.T) {
+	run, err := Read("testdata/smoke", "smoke")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(run.Running()); n != 0 {
+		t.Fatalf("%d jobs running after the smoke test, want 0", n)
+	}
+	for _, j := range run.Jobs {
+		if j.App > run.Live {
+			t.Fatalf("job %d in app %d after the live app %d", j.ID, j.App, run.Live)
+		}
+	}
+}
