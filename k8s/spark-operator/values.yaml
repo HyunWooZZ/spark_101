@@ -5,10 +5,15 @@ operatorDeployment:
   operatorPod:
     operatorContainer:
       # The chart asks for 1 CPU and 2 GiB, a sixth of the Codespace. The lab
-      # runs one or two applications at a time.
+      # runs one or two applications at a time. The chart's JVM flags commit
+      # 80% of the limit to the heap up front (AlwaysPreTouch), which left no
+      # room for the rest of the JVM under a smaller limit: the first CI run
+      # saw the operator restart in a loop. Half the limit for the heap, and
+      # no pre-touching.
+      jvmArgs: "-Dfile.encoding=UTF8 -XX:+CrashOnOutOfMemoryError -XX:ErrorFile=/dev/stderr -XX:+UseSerialGC -XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=50 -XX:+UseCompactObjectHeaders"
       resources:
-        requests: {cpu: 200m, memory: 512Mi, ephemeral-storage: 512Mi}
-        limits: {cpu: "1", memory: 768Mi, ephemeral-storage: 1Gi}
+        requests: {cpu: 200m, memory: 768Mi, ephemeral-storage: 512Mi}
+        limits: {cpu: "1", memory: 1Gi, ephemeral-storage: 1Gi}
 workloadResources:
   namespaces:
     # scripts/cluster.sh creates the namespace before applying the chart.

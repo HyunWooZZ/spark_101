@@ -84,7 +84,11 @@ jobs:
         if: failure()
         run: |
           kubectl -n spark get sparkapp,deployment,pods -o wide || true
-          kubectl -n spark get sparkapp connect -o yaml || true
+          kubectl -n spark get events --sort-by=.lastTimestamp | tail -60 || true
+          kubectl -n spark get pods -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount,LAST:.status.containerStatuses[0].lastState.terminated.reason,WAITING:.status.containerStatuses[0].state.waiting.reason' || true
+          kubectl -n spark describe pods -l spark-role=driver | tail -40 || true
+          kubectl -n spark get sparkapp connect -o jsonpath='{.status}' || true; echo
+          kubectl -n spark logs deployment/spark-kubernetes-operator --previous --tail=100 || true
           kubectl -n spark logs deployment/spark-kubernetes-operator --tail=200 || true
           kubectl -n spark logs -l quest-role=connect-server --tail=300 || true
           kubectl -n spark logs -l quest-role=connect-executor --tail=100 || true

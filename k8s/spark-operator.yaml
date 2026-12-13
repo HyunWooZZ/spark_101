@@ -35097,10 +35097,9 @@ spec:
             - "-Dfile.encoding=UTF8"
             - "-XX:+CrashOnOutOfMemoryError"
             - "-XX:ErrorFile=/dev/stderr"
-            - "-XX:+UseParallelGC"
-            - "-XX:InitialRAMPercentage=80"
-            - "-XX:MaxRAMPercentage=80"
-            - "-XX:+AlwaysPreTouch"
+            - "-XX:+UseSerialGC"
+            - "-XX:InitialRAMPercentage=25"
+            - "-XX:MaxRAMPercentage=50"
             - "-XX:+UseCompactObjectHeaders"
             - "org.apache.spark.k8s.operator.SparkOperator"
           ports:
@@ -35130,18 +35129,18 @@ spec:
             - name: LOG_CONFIG
               value: -Dlog4j.configurationFile=/opt/spark-operator/conf/log4j2.properties
             - name: OPERATOR_JAVA_OPTS
-              value: -Dfile.encoding=UTF8 -XX:+CrashOnOutOfMemoryError -XX:ErrorFile=/dev/stderr -XX:+UseParallelGC -XX:InitialRAMPercentage=80 -XX:MaxRAMPercentage=80 -XX:+AlwaysPreTouch -XX:+UseCompactObjectHeaders
+              value: -Dfile.encoding=UTF8 -XX:+CrashOnOutOfMemoryError -XX:ErrorFile=/dev/stderr -XX:+UseSerialGC -XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=50 -XX:+UseCompactObjectHeaders
             - name: SPARK_USER
               value: spark
           resources:
             limits:
               cpu: "1"
               ephemeral-storage: 1Gi
-              memory: 768Mi
+              memory: 1Gi
             requests:
               cpu: 200m
               ephemeral-storage: 512Mi
-              memory: 512Mi
+              memory: 768Mi
           startupProbe:
             httpGet:
               port: probe-port
