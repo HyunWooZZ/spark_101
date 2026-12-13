@@ -267,7 +267,7 @@ lab_image() {
       echo "Using $remote (k3s pulls it)" >&2
     else
       echo "Building $remote (the first build downloads about $2 MB)..." >&2
-      DOCKER_BUILDKIT=1 docker build -q -t "$remote" "$ROOT/k8s/$1" >/dev/null
+      DOCKER_BUILDKIT=1 docker build -q --build-arg BASE="$QUEST_REGISTRY/mirror/" -t "$remote" "$ROOT/k8s/$1" >/dev/null
       if ! docker push -q "$remote" >/dev/null 2>&1; then
         # A token that may not push (a fork's pull request): load it instead.
         echo "Could not push $remote; loading it into k3d instead" >&2
@@ -292,31 +292,51 @@ lab_image() {
 }
 
 # registry_config writes k3s's registries.yaml, for k3d to put into the node
-# at creation, and prints its path. Docker Hub pulls go through Google's
-# public mirror first: anonymous Docker Hub pulls are rate limited, and six
-# parallel CI jobs hit the limit (429, 2026-12-13). In CI it also holds the
-# GHCR credentials for the lab image.
+# at creation, and prints its path. Anonymous Docker Hub pulls are rate
+# limited, and parallel CI jobs hit the limit (429, 2026-12-13):
+#
+# - In CI (QUEST_REGISTRY and QUEST_REGISTRY_TOKEN set), Docker Hub and Quay
+#   pulls are rewritten to the project's mirror ($QUEST_REGISTRY/mirror,
+#   filled by scripts/mirror-images.sh), with the credentials for it and for
+#   the lab image. Manifests keep the images' own names.
+# - Elsewhere, Docker Hub pulls go through Google's public mirror first.
+#
+# Either way, containerd falls back to the image's own registry.
 registry_config() {
-  local file="$ROOT/.quest/registries.yaml"
+  local file="$ROOT/.quest/registries.yaml" host path
   mkdir -p "$(dirname "$file")"
-  (
-    umask 077
+  if [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]]; then
+    host=${QUEST_REGISTRY%%/*}
+    path=${QUEST_REGISTRY#*/}
+    (
+      umask 077
+      cat >"$file" <<YAML
+mirrors:
+  docker.io:
+    endpoint:
+      - "https://$host"
+    rewrite:
+      "^(.*)$": "$path/mirror/\$1"
+  quay.io:
+    endpoint:
+      - "https://$host"
+    rewrite:
+      "^(.*)$": "$path/mirror/\$1"
+configs:
+  "$host":
+    auth:
+      username: "${QUEST_REGISTRY_USER:-quest}"
+      password: "${QUEST_REGISTRY_TOKEN}"
+YAML
+    )
+  else
     cat >"$file" <<YAML
 mirrors:
   docker.io:
     endpoint:
       - "https://mirror.gcr.io"
 YAML
-    if [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]]; then
-      cat >>"$file" <<YAML
-configs:
-  "${QUEST_REGISTRY%%/*}":
-    auth:
-      username: "${QUEST_REGISTRY_USER:-quest}"
-      password: "${QUEST_REGISTRY_TOKEN}"
-YAML
-    fi
-  )
+  fi
   echo "$file"
 }
 

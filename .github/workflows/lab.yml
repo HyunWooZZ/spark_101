@@ -80,6 +80,10 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
+      - name: Mirror third-party images
+        # Copies only images not mirrored yet (scripts/mirror-images.sh).
+        run: scripts/mirror-images.sh
+
       - name: Start cluster
         env:
           QUEST_REGISTRY_USER: ${{ github.actor }}
