@@ -1,4 +1,4 @@
-"""L16-2 reference: FAIR between pools, each thread in its own pool.
+"""L16-2 wrong variant: pools, but the mode is still FIFO, which ignores them.
 
 quest submits finance-app.yaml with this file as its main program.
 """
