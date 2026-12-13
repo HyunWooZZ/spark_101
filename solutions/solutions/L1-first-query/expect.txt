@@ -1,0 +1,10 @@
+# L1 · First Query
+starter L1-1 fail
+starter L1-2 fail
+starter L1-3 pass
+reference L1-1 pass
+reference L1-2 pass
+# Each rule of the SLA, broken alone, must fail L1-2.
+no-dedupe L1-2 fail
+counts-failed-payments L1-2 fail
+with-refunds L1-2 fail
