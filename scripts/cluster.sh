@@ -66,9 +66,9 @@ up() {
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
   # Act 5's tenant namespace, before the operator: its chart renders a
   # service account there.
-  kubectl_apply -f "$ROOT/k8s/team-finance.yaml" >/dev/null
+  kubectl_apply --own-namespaces -f "$ROOT/k8s/team-finance.yaml" >/dev/null
   # Applied together so their images pull in parallel; waited for in order.
-  kubectl_apply --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
+  kubectl_apply --own-namespaces --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
   kubectl_apply -f "$ROOT/k8s/postgres.yaml" -f "$ROOT/k8s/rustfs.yaml" >/dev/null
   kubectl -n "$NS" rollout status deployment/postgres --timeout=600s
   echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
@@ -118,10 +118,17 @@ diagnose() {
 # kubectl_apply applies manifests, retrying while the API server settles: in
 # CI, right after k3d starts, it can still refuse the OpenAPI download that
 # apply validates against.
+#
+# --own-namespaces: the manifests name every object's namespace (the operator
+# and team-finance span two), so none is imposed.
 kubectl_apply() {
-  local attempt
+  local attempt ns=(-n "$NS")
+  if [[ "${1:-}" == --own-namespaces ]]; then
+    ns=()
+    shift
+  fi
   for attempt in 1 2 3; do
-    kubectl -n "$NS" apply "$@" && return 0
+    kubectl "${ns[@]}" apply "$@" && return 0
     echo "kubectl apply failed (attempt $attempt); waiting for the API server" >&2
     wait_for_api
     sleep 5
