@@ -1,0 +1,395 @@
+// Package eventlog reads Spark event logs (JSON lines, one listener event per
+// line) and measures what Spark did for one quest run: the jobs carrying the
+// run's Spark Connect tag, their stages and tasks, and the physical plans of
+// their SQL executions. These are the execution SLIs of docs/design.md.
+package eventlog
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Run is everything one tagged run did.
+type Run struct {
+	Jobs []Job
+	// Stages by "id.attempt"; only stages of the run's jobs.
+	Stages map[string]*Stage
+	// Plans are the physical plans of the SQL executions the run's jobs
+	// belong to, by execution ID.
+	Plans map[int64]string
+}
+
+type Job struct {
+	ID          int64
+	ExecutionID int64 // -1 when the job is not part of a SQL execution
+	StageIDs    []int64
+	Succeeded   bool
+}
+
+type Stage struct {
+	ID, Attempt int64
+	Name        string
+	Tasks       []Task
+}
+
+type Task struct {
+	DurationMs        int64
+	Failed            bool
+	InputBytes        int64
+	InputRecords      int64
+	ShuffleReadBytes  int64
+	ShuffleWriteBytes int64
+	MemorySpilled     int64
+	DiskSpilled       int64
+}
+
+// Read parses every event log under dir (rolling logs are directories of
+// numbered files) and keeps what belongs to jobs whose tags include
+// "_Tag_<tag>", the form Spark Connect gives a session's tags.
+func Read(dir, tag string) (*Run, error) {
+	files, err := logFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	p := parser{
+		suffix: "_Tag_" + tag,
+		run:    &Run{Stages: map[string]*Stage{}, Plans: map[int64]string{}},
+		stages: map[int64]bool{},
+		plans:  map[int64]string{},
+		jobs:   map[int64]int{},
+	}
+	for _, f := range files {
+		if err := p.file(f); err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+	}
+	for _, j := range p.run.Jobs {
+		if plan, ok := p.plans[j.ExecutionID]; ok {
+			p.run.Plans[j.ExecutionID] = plan
+		}
+	}
+	return p.run, nil
+}
+
+// logFiles lists event log files in the order Spark wrote them: rolling
+// directories (eventlog_v2_<app>/events_<n>_<app>) by n, and single files.
+func logFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if !e.IsDir() {
+			if !strings.HasPrefix(e.Name(), ".") {
+				out = append(out, path)
+			}
+			continue
+		}
+		inner, err := os.ReadDir(path)
+		if err != nil {
+			return nil, err
+		}
+		var events []string
+		for _, f := range inner {
+			if strings.HasPrefix(f.Name(), "events_") {
+				events = append(events, filepath.Join(path, f.Name()))
+			}
+		}
+		sort.Slice(events, func(i, j int) bool { return seq(events[i]) < seq(events[j]) })
+		out = append(out, events...)
+	}
+	return out, nil
+}
+
+// seq is n in events_<n>_<app>.
+func seq(path string) int {
+	parts := strings.SplitN(filepath.Base(path), "_", 3)
+	if len(parts) < 2 {
+		return 0
+	}
+	n, _ := strconv.Atoi(parts[1])
+	return n
+}
+
+type parser struct {
+	suffix string
+	run    *Run
+	stages map[int64]bool   // stage IDs of the run's jobs
+	plans  map[int64]string // every SQL execution's plan, by ID
+	jobs   map[int64]int    // job ID -> index in run.Jobs
+}
+
+// event holds the fields of the listener events the referee uses (Spark's
+// JsonProtocol names them with spaces).
+type event struct {
+	Event string `json:"Event"`
+
+	// SparkListenerJobStart / JobEnd
+	JobID      *int64            `json:"Job ID"`
+	StageIDs   []int64           `json:"Stage IDs"`
+	Properties map[string]string `json:"Properties"`
+	JobResult  *struct {
+		Result string `json:"Result"`
+	} `json:"Job Result"`
+
+	// SparkListenerTaskEnd
+	StageID      *int64 `json:"Stage ID"`
+	StageAttempt int64  `json:"Stage Attempt ID"`
+	TaskInfo     *struct {
+		LaunchTime int64 `json:"Launch Time"`
+		FinishTime int64 `json:"Finish Time"`
+		Failed     bool  `json:"Failed"`
+	} `json:"Task Info"`
+	TaskMetrics *struct {
+		MemorySpilled int64 `json:"Memory Bytes Spilled"`
+		DiskSpilled   int64 `json:"Disk Bytes Spilled"`
+		ShuffleRead   struct {
+			Remote int64 `json:"Remote Bytes Read"`
+			Local  int64 `json:"Local Bytes Read"`
+		} `json:"Shuffle Read Metrics"`
+		ShuffleWrite struct {
+			Bytes int64 `json:"Shuffle Bytes Written"`
+		} `json:"Shuffle Write Metrics"`
+		Input struct {
+			Bytes   int64 `json:"Bytes Read"`
+			Records int64 `json:"Records Read"`
+		} `json:"Input Metrics"`
+	} `json:"Task Metrics"`
+
+	// SparkListenerStageSubmitted / Completed
+	StageInfo *struct {
+		ID      int64  `json:"Stage ID"`
+		Attempt int64  `json:"Stage Attempt ID"`
+		Name    string `json:"Stage Name"`
+	} `json:"Stage Info"`
+
+	// SparkListenerSQLExecutionStart and SparkListenerSQLAdaptiveExecutionUpdate
+	ExecutionID  *int64 `json:"executionId"`
+	PhysicalPlan string `json:"physicalPlanDescription"`
+}
+
+func (p *parser) file(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	// Plans and job properties make long lines.
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		line := sc.Bytes()
+		// Skip the events the referee never needs before decoding them.
+		if !relevant(line) {
+			continue
+		}
+		var e event
+		if err := json.Unmarshal(line, &e); err != nil {
+			// A log still being written can end in a partial line.
+			continue
+		}
+		p.event(&e)
+	}
+	return sc.Err()
+}
+
+func relevant(line []byte) bool {
+	s := string(line[:min(len(line), 120)])
+	for _, k := range []string{"SparkListenerJobStart", "SparkListenerJobEnd", "SparkListenerTaskEnd",
+		"SparkListenerStageSubmitted", "SparkListenerSQLExecutionStart", "SparkListenerSQLAdaptiveExecutionUpdate"} {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *parser) event(e *event) {
+	switch {
+	// With adaptive execution, the plan at the start is a guess; every
+	// re-plan sends the whole plan again, and the last one is what ran.
+	case (strings.HasSuffix(e.Event, "SparkListenerSQLExecutionStart") ||
+		strings.HasSuffix(e.Event, "SparkListenerSQLAdaptiveExecutionUpdate")) && e.ExecutionID != nil:
+		p.plans[*e.ExecutionID] = e.PhysicalPlan
+
+	case e.Event == "SparkListenerJobStart" && e.JobID != nil:
+		if !p.tagged(e.Properties["spark.job.tags"]) {
+			return
+		}
+		exec := int64(-1)
+		if v, err := strconv.ParseInt(e.Properties["spark.sql.execution.id"], 10, 64); err == nil {
+			exec = v
+		}
+		p.jobs[*e.JobID] = len(p.run.Jobs)
+		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, ExecutionID: exec, StageIDs: e.StageIDs})
+		for _, s := range e.StageIDs {
+			p.stages[s] = true
+		}
+
+	case e.Event == "SparkListenerJobEnd" && e.JobID != nil:
+		if i, ok := p.jobs[*e.JobID]; ok && e.JobResult != nil {
+			p.run.Jobs[i].Succeeded = e.JobResult.Result == "JobSucceeded"
+		}
+
+	case e.Event == "SparkListenerStageSubmitted" && e.StageInfo != nil:
+		if p.stages[e.StageInfo.ID] {
+			st := p.stage(e.StageInfo.ID, e.StageInfo.Attempt)
+			st.Name = e.StageInfo.Name
+		}
+
+	case e.Event == "SparkListenerTaskEnd" && e.StageID != nil && e.TaskInfo != nil:
+		if !p.stages[*e.StageID] {
+			return
+		}
+		t := Task{DurationMs: e.TaskInfo.FinishTime - e.TaskInfo.LaunchTime, Failed: e.TaskInfo.Failed}
+		if m := e.TaskMetrics; m != nil {
+			t.InputBytes = m.Input.Bytes
+			t.InputRecords = m.Input.Records
+			t.ShuffleReadBytes = m.ShuffleRead.Remote + m.ShuffleRead.Local
+			t.ShuffleWriteBytes = m.ShuffleWrite.Bytes
+			t.MemorySpilled = m.MemorySpilled
+			t.DiskSpilled = m.DiskSpilled
+		}
+		st := p.stage(*e.StageID, e.StageAttempt)
+		st.Tasks = append(st.Tasks, t)
+	}
+}
+
+func (p *parser) tagged(tags string) bool {
+	for _, t := range strings.Split(tags, ",") {
+		if strings.HasSuffix(t, p.suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *parser) stage(id, attempt int64) *Stage {
+	key := fmt.Sprintf("%d.%d", id, attempt)
+	st, ok := p.run.Stages[key]
+	if !ok {
+		st = &Stage{ID: id, Attempt: attempt}
+		p.run.Stages[key] = st
+	}
+	return st
+}
+
+// SLIs measures the run. Durations are wall-clock and only used as a ratio
+// within one stage (skew); everything else is a count Spark reports
+// deterministically.
+func (r *Run) SLIs() map[string]float64 {
+	m := map[string]float64{
+		"jobs":                float64(len(r.Jobs)),
+		"stages_retried":      0,
+		"tasks_failed":        0,
+		"shuffle_write_bytes": 0,
+		"shuffle_read_bytes":  0,
+		"input_bytes":         0,
+		"input_records":       0,
+		"spill_bytes":         0,
+		"skew_ratio":          0,
+		"exchanges":           0,
+	}
+	for _, st := range r.Stages {
+		if st.Attempt > 0 {
+			m["stages_retried"]++
+		}
+		var durations []int64
+		for _, t := range st.Tasks {
+			if t.Failed {
+				m["tasks_failed"]++
+				continue
+			}
+			m["shuffle_write_bytes"] += float64(t.ShuffleWriteBytes)
+			m["shuffle_read_bytes"] += float64(t.ShuffleReadBytes)
+			m["input_bytes"] += float64(t.InputBytes)
+			m["input_records"] += float64(t.InputRecords)
+			m["spill_bytes"] += float64(t.MemorySpilled + t.DiskSpilled)
+			durations = append(durations, t.DurationMs)
+		}
+		if ratio := skew(durations); ratio > m["skew_ratio"] {
+			m["skew_ratio"] = ratio
+		}
+	}
+	for _, plan := range r.Plans {
+		m["exchanges"] += float64(Count(plan, "Exchange"))
+	}
+	return m
+}
+
+// skew is the slowest task's duration over the median, for stages with
+// enough tasks for a median to mean something.
+func skew(durations []int64) float64 {
+	if len(durations) < 4 {
+		return 0
+	}
+	slices.Sort(durations)
+	median := durations[len(durations)/2]
+	return float64(durations[len(durations)-1]) / float64(max(median, 1))
+}
+
+// Count counts operators named exactly op ("Exchange" is a shuffle,
+// "BroadcastExchange" a broadcast) in the plan that ran: the final plan of an
+// adaptive plan, else the whole tree. Reused exchanges are not counted.
+func Count(plan, op string) int {
+	n := 0
+	for _, line := range strings.Split(treePart(plan), "\n") {
+		if operator(line) == op {
+			n++
+		}
+	}
+	return n
+}
+
+// Has reports whether any plan contains an operator named op.
+func (r *Run) Has(op string) bool {
+	for _, plan := range r.Plans {
+		if Count(plan, op) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// treePart keeps the operator tree of a physical plan description and drops
+// the per-operator details that formatted explain output appends. Of an
+// adaptive plan, it keeps the final plan when there is one.
+func treePart(plan string) string {
+	plan = strings.TrimPrefix(plan, "== Physical Plan ==\n")
+	if i := strings.Index(plan, "\n\n"); i >= 0 {
+		plan = plan[:i]
+	}
+	if i := strings.Index(plan, "== Final Plan =="); i >= 0 {
+		plan = plan[i+len("== Final Plan =="):]
+		if j := strings.Index(plan, "== Initial Plan =="); j >= 0 {
+			plan = plan[:j]
+		}
+	}
+	return plan
+}
+
+// operator extracts the operator name from one line of a plan tree, such as
+// "+- *(2) HashAggregate(keys=...)" or "   +- Exchange hashpartitioning(...)".
+func operator(line string) string {
+	s := strings.TrimLeft(line, " :+-")
+	s = strings.TrimSpace(strings.TrimPrefix(s, "*"))
+	if strings.HasPrefix(s, "(") {
+		if i := strings.Index(s, ")"); i >= 0 {
+			s = strings.TrimSpace(s[i+1:])
+		}
+	}
+	end := strings.IndexAny(s, " ([")
+	if end >= 0 {
+		s = s[:end]
+	}
+	return s
+}
