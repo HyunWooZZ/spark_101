@@ -105,20 +105,18 @@ The 🎤 story quest is new in this course. `record/history.jsonl` already holds
 | stream | a Structured Streaming query | produces to Kafka, kills the driver, sends late events | lost and duplicated rows in the output, end-to-end latency |
 | inspection | an answer in `NOTES.md` | prepares the situation | the answer |
 
-Execution SLIs (from the Spark event log, which the server writes to RustFS):
+Execution SLIs. All are counts, never seconds, so a slow runner grades the same as a fast one. Implemented ones first; the rest arrive with the levels that need them.
 
 | SLI | Source |
 |---|---|
-| `shuffle_write_bytes`, `shuffle_read_bytes` | task metrics |
-| `input_bytes`, `files_scanned` | task metrics, scan node metrics |
-| `spill_bytes` (memory and disk) | task metrics |
-| `skew_ratio` | max task duration / median, per stage (durations are stable enough as a ratio within one run) |
-| `stages_retried`, `tasks_failed`, `fetch_failures` | stage and task end events |
-| `plan_has`, `plan_lacks`, `exchanges` | `SparkListenerSQLExecutionStart` physical plan |
-| `output_files`, `avg_file_mb` | Iceberg snapshot summary |
-| `result_bytes_to_client` | Spark Connect server metrics (the REST API after the 4.3 upgrade) |
-| `oom_killed` | Kubernetes pod status |
-| `executor_minutes` | Kubernetes pod lifetimes (the cost SLI) |
+| `input_records` (`input_bytes` is 0 for Iceberg scans) | task input metrics, from the event log (the server writes it to a hostPath the referee reads) |
+| `shuffle_write_bytes`, `shuffle_read_bytes`, `spill_bytes` | task metrics |
+| `tasks`, `tasks_failed`, `stages_retried`, `jobs` | task, stage, and job end events |
+| `skew_ratio` | per stage that reads a shuffle with 4 or more tasks: the most shuffle records one task read over the median; the run's worst stage |
+| `result_bytes` | task result sizes (what reaches the driver, and through it the client) |
+| `exchanges`, `sort_merge_joins`, `broadcast_joins`, `python_udfs`, `max_plan_operators` | the final physical plan (the last `SparkListenerSQLAdaptiveExecutionUpdate`, or the start event's plan) |
+| `output_files` | data files in the output tables' current snapshots, from the catalog |
+| `oom_killed`, `executor_minutes` (planned, Act 4-5) | Kubernetes pod status and lifetimes (the cost SLI) |
 
 Scores: quest points minus 5 per hint (with a floor), best score kept. Same as Kafka Quest.
 

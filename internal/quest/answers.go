@@ -2,6 +2,7 @@ package quest
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"spark101/internal/gen"
@@ -161,7 +162,102 @@ var answers = map[string]answer{
 			return e.Tier, []int64{*e.AmountCents, 1}, true
 		}, 2),
 	},
+	// Paid revenue per day and country, each event once.
+	"country_daily": {
+		keys:   []string{"day", "country"},
+		values: []string{"revenue_cents", "purchases"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			if !gen.Paid(e) {
+				return "", nil, false
+			}
+			return e.EventTime.Format("2006-01-02") + "|" + e.Country, []int64{*e.AmountCents, 1}, true
+		}, 2),
+	},
+	// Events per day (each once) by big spenders: players whose paid revenue
+	// over the whole data is at least BigSpenderCents.
+	"big_spender_days": {
+		keys:   []string{"day"},
+		values: []string{"events"},
+		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
+			once := gen.NewOnce()
+			spent := map[string]int64{}
+			daily := map[string]map[string]int64{} // day -> player -> events
+			add := func(date time.Time, events []gen.Event) {
+				d := date.Format("2006-01-02")
+				if daily[d] == nil {
+					daily[d] = map[string]int64{}
+				}
+				for _, e := range events {
+					if !once.First(e) {
+						continue
+					}
+					daily[d][e.PlayerID]++
+					if gen.Paid(e) {
+						spent[e.PlayerID] += *e.AmountCents
+					}
+				}
+			}
+			return add, func() referee.Want {
+				w := referee.Want{}
+				for d, players := range daily {
+					var n int64
+					for p, events := range players {
+						if spent[p] >= BigSpenderCents {
+							n += events
+						}
+					}
+					if n > 0 {
+						w[d] = []int64{n}
+					}
+				}
+				return w
+			}
+		},
+	},
+	// Each player's longest break: the longest time between two consecutive
+	// events (each once) on the same UTC day, in whole seconds rounded down,
+	// for players with two events on some day.
+	"longest_breaks": {
+		keys:   []string{"player_id"},
+		values: []string{"longest_break_s"},
+		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
+			once := gen.NewOnce()
+			longest := map[string]int64{}
+			add := func(_ time.Time, events []gen.Event) {
+				times := map[string][]int64{}
+				for _, e := range events {
+					if once.First(e) {
+						times[e.PlayerID] = append(times[e.PlayerID], e.EventTime.UnixMicro())
+					}
+				}
+				for p, ts := range times {
+					if len(ts) < 2 {
+						continue
+					}
+					slices.Sort(ts)
+					var m int64
+					for i := 1; i < len(ts); i++ {
+						m = max(m, (ts[i]-ts[i-1])/1_000_000)
+					}
+					if cur, ok := longest[p]; !ok || m > cur {
+						longest[p] = m
+					}
+				}
+			}
+			return add, func() referee.Want {
+				w := referee.Want{}
+				for p, m := range longest {
+					w[p] = []int64{m}
+				}
+				return w
+			}
+		},
+	},
 }
+
+// BigSpenderCents is the paid revenue over the whole data that makes a
+// player a big spender (L9).
+const BigSpenderCents = 20000
 
 // grouped builds an answer that sums values by key over each event_id's
 // first occurrence; f returns an event's key and values, and whether it

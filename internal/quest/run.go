@@ -133,8 +133,12 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 			r.printf("\n❌ The program never reached a phase where quest injects a failure. Keep the studio.phase(...) calls of the starter code.\n")
 		}
 	}
+	sli["output_files"] = 0
 	for _, g := range gs {
 		sli["wrong_rows"] += r.compare(ctx, cat, g.Table, g.ans, g.want())
+		if n, err := lake.Files(ctx, cat, g.Table); err == nil {
+			sli["output_files"] += float64(n)
+		}
 	}
 
 	er, err := r.eventLog(ctx, tag)

@@ -1,0 +1,79 @@
+id: L9
+act: 3
+title: The Join Changed Its Mind
+book: "Ch. 7 Optimizing and Tuning (join strategies), Ch. 12 (Adaptive Query Execution)"
+guide: docs/levels/L9-the-join-changed-its-mind.md
+notes: NOTES.md
+
+sla: |
+  Trust and safety watches big spenders: players whose paid revenue over the season is at least
+  20,000 cents (200.00), under L1's rules. They want trust.big_spender_days (day, events): how
+  many events (each once) big spenders produced each UTC day. There are a few hundred of them
+  among twenty thousand players.
+
+quests:
+  - id: L9-1
+    type: mission
+    title: A few hundred players
+    points: 30
+    goal: |
+      big_spender_days.py finds the big spenders, then joins them back to every event with a
+      sort-merge join: both sides shuffled and sorted, for a list of a few hundred players. Make
+      the join a broadcast join, without guessing sizes for Spark.
+    predict: ["L9-1 Prediction"]
+    answer: ["L9-1 Observation"]
+    run:
+      program: big_spender_days.py
+      output: trust.big_spender_days
+      answer: big_spender_days
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Trust and safety reviews accounts from this table.
+      - sli: sort_merge_joins
+        op: "<="
+        target: 0
+        unit: joins
+        why: |
+          A sort-merge join shuffles and sorts both sides. When one side is a few hundred rows,
+          sending it to every executor is far cheaper.
+    hints:
+      - |
+        Why did the planner choose a sort-merge join? Look at the plan before the run
+        (explain("cost") shows the size Spark estimated for each side) and after it (the Spark UI's
+        SQL tab shows the final plan with real sizes).
+      - |
+        Before the run, Spark only knows that the big spenders come from an aggregation over
+        600,000 rows; it cannot know a filter on the sum keeps a few hundred. Which part of
+        Spark decides joins after the shuffle has measured the real size?
+      - |
+        The job turns adaptive execution off. With it on, Spark replans the join once the big
+        spenders' stage has run and measured a few kilobytes.
+    review: |
+      The static planner picks a broadcast join only when its estimate of one side is below
+      spark.sql.autoBroadcastJoinThreshold, and estimates after aggregations and filters are
+      guesses. AQE replans at runtime: once the small side's query stage has run, it converts a
+      sort-merge join to a broadcast hash join and reads the other side's shuffle locally (no
+      second shuffle). A broadcast() hint also works, but it is a promise you must keep when the
+      data grows.
+
+  - id: L9-2
+    type: quiz
+    title: Runtime join decisions
+    points: 10
+    goal: |
+      Answer the questions under "L9-2 Quiz" in NOTES.md in your own words.
+    answer: ["L9-2 Quiz"]
+    review: |
+      Runtime join switching and dynamic partition pruning both use facts known only during
+      execution: the size of a finished stage, and the keys that survived a filter on the other
+      side of a join.
