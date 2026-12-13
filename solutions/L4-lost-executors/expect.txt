@@ -1,0 +1,9 @@
+# L4 · Lost Executors
+starter L4-1 fail
+starter L4-2 fail
+starter L4-3 pass
+reference L4-1 pass
+reference L4-2 pass
+# A local checkpoint keeps the plans small, and dies with the executors.
+local-checkpoint L4-1 pass
+local-checkpoint L4-2 fail

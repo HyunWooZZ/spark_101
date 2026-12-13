@@ -1,0 +1,10 @@
+# L3 · The Driver Is Not a Database
+starter L3-1 fail
+starter L3-2 fail
+starter L3-3 pass
+reference L3-1 pass
+reference L3-2 pass
+# Retrying an append writes the days twice.
+retry-append L3-2 fail
+# An idempotent write without a retry dies with the server.
+no-retry L3-2 fail

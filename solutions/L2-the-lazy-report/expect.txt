@@ -1,0 +1,6 @@
+# L2 · The Lazy Report
+starter L2-1 fail
+starter L2-2 pass
+reference L2-1 pass
+# Dropping the count() alone still reads bronze.events once per table.
+no-cache L2-1 fail
