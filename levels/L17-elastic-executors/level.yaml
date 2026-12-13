@@ -14,12 +14,12 @@ sla: |
 quests:
   - id: L17-1
     type: mission
-    title: Give them back
+    title: Enabled, and still billed
     points: 30
     goal: |
-      backfill-app.yaml holds two executors for the whole run, including the minute the job
-      only waits. Let the application give executors back while it waits and ask again when
-      it has work.
+      Someone turned dynamic allocation on in backfill-app.yaml, and the bill did not move: the
+      two executors stay for the whole run, including the minute the job only waits. Find what
+      keeps them, and let the application give them back while it waits.
     predict: ["L17-1 Prediction"]
     answer: ["L17-1 Observation"]
     run:
@@ -52,15 +52,14 @@ quests:
           another team's job can use it, or the autoscaler can remove the node.
     hints:
       - |
-        Search the configuration docs for spark.dynamicAllocation. What must be true for Spark to
-        remove an executor without losing the shuffle files other stages may still read?
+        The executors are idle for a minute, longer than executorIdleTimeout. What else must be
+        true for Spark to remove an executor? Think of what an executor keeps after its tasks end.
       - |
-        On Kubernetes there is no external shuffle service by default: Spark tracks which
-        executors hold shuffle data (spark.dynamicAllocation.shuffleTracking.enabled) and keeps
-        them, by default forever (shuffleTracking.timeout).
+        On Kubernetes there is no external shuffle service by default: shuffle tracking keeps the
+        executors that hold shuffle data, so later stages can read it. Read the default of
+        spark.dynamicAllocation.shuffleTracking.timeout.
       - |
-        Enable dynamic allocation with shuffle tracking, minExecutors 0, maxExecutors 2, an
-        executorIdleTimeout and a shuffleTracking.timeout of about 15 seconds.
+        Set spark.dynamicAllocation.shuffleTracking.timeout to about 15 seconds.
     review: |
       Dynamic allocation adds executors when tasks queue up (schedulerBacklogTimeout) and removes
       them after executorIdleTimeout. An executor holding shuffle files is kept so later stages can
@@ -69,12 +68,64 @@ quests:
       blocks off an executor before it leaves.
 
   - id: L17-2
+    type: boss
+    title: What the cache holds
+    points: 40
+    goal: |
+      The backfill now caches the events it reads twice (backfill_cached.py), with your manifest
+      from L17-1. The executors stop going back again. Make them go back while the job waits,
+      with both tables exact.
+    predict: ["L17-2 Prediction"]
+    answer: ["L17-2 Observation"]
+    run:
+      kind: sparkapp
+      manifest: backfill-app.yaml
+      program: backfill_cached.py
+      outputs:
+        - {table: liveops.player_activity, answer: player_activity}
+        - {table: finance.daily_revenue, answer: daily_revenue}
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 8m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Both tables must be exact.
+      - sli: executors_released
+        op: ">="
+        target: 1
+        unit: executors
+        why: Cached or not, an executor idle for a minute goes back.
+    hints:
+      - |
+        Shuffle files were the reason in L17-1. What else lives on an executor after its tasks end,
+        and how long does dynamic allocation keep executors that hold it?
+      - |
+        spark.dynamicAllocation.cachedExecutorIdleTimeout: its default is infinity.
+      - |
+        Either set cachedExecutorIdleTimeout (the cache is dropped with the executor and the
+        second use recomputes it), or unpersist the cache before the wait and accept the same.
+    review: |
+      Dynamic allocation keeps an executor that holds cached blocks until
+      cachedExecutorIdleTimeout (default: forever), because releasing it loses data someone asked
+      Spark to keep. A cache that spans a long wait is a trade: hold executors, or recompute.
+      Decommissioning (spark.storage.decommission.rddBlocks.enabled) can migrate cached blocks to
+      remaining executors instead of losing them.
+
+  - id: L17-3
     type: quiz
     title: Elasticity
     points: 10
     goal: |
-      Answer the questions under "L17-2 Quiz" in NOTES.md in your own words.
-    answer: ["L17-2 Quiz"]
+      Answer the questions under "L17-3 Quiz" in NOTES.md in your own words.
+    answer: ["L17-3 Quiz"]
     review: |
       Elasticity has two layers on Kubernetes: Spark asks for and releases executor pods, and the
       cluster autoscaler adds and removes nodes for the pods that exist. Executor-minutes are the

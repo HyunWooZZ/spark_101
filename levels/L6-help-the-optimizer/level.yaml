@@ -104,12 +104,52 @@ quests:
       leaves the filter in Spark, after every row was read.
 
   - id: L6-3
+    type: mission
+    title: Spark 4 says no
+    points: 30
+    goal: |
+      item_revenue.py ran every night on Spark 3. On the lab's Spark 4 it fails. Make it write
+      finance.item_revenue (item_id, revenue_micros, purchases): paid revenue per catalog item
+      under L1's rules, in millionths of a dollar (cents × 10,000), for items whose id is not a
+      plain number (store items; bundles have numeric ids). Do not turn Spark 4's checks off.
+    predict: ["L6-3 Prediction"]
+    answer: ["L6-3 Observation"]
+    run:
+      program: item_revenue.py
+      output: finance.item_revenue
+      answer: item_revenue
+      data: *studio
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance prices the catalog from this table.
+    hints:
+      - |
+        Read the error class in the failure: Spark 4 enables ANSI SQL mode by default. What did
+        the same expression return on Spark 3, and did anyone notice?
+      - |
+        Under ANSI mode, an invalid cast and an overflowing one raise errors instead of returning
+        NULL or a wrapped number. The try_* functions (try_cast, try_add, try_sum, ...) return
+        NULL instead, where NULL is what you mean.
+      - |
+        Use try_cast (F.expr("try_cast(item_id AS INT)")) where a non-number is expected, and keep
+        the micros as BIGINT: they do not fit in an INT.
+    review: |
+      Spark 4.0 turned spark.sql.ansi.enabled on by default. Casts of invalid strings, integer
+      overflow, division by zero, and out-of-range array access now fail the query instead of
+      producing NULL or a silently wrong number. Migrations fix the code: try_* functions where
+      NULL is the intended result, wider types where values grow. Turning ANSI off brings the
+      silent wrong answers back.
+
+  - id: L6-4
     type: quiz
     title: What Catalyst can see
     points: 10
     goal: |
-      Answer the questions under "L6-3 Quiz" in NOTES.md in your own words.
-    answer: ["L6-3 Quiz"]
+      Answer the questions under "L6-4 Quiz" in NOTES.md in your own words.
+    answer: ["L6-4 Quiz"]
     review: |
       Catalyst rewrites plans it understands: it pushes filters toward the source, prunes
       columns, folds constants, and generates code for whole stages. Anything opaque (a Python

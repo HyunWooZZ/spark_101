@@ -326,6 +326,18 @@ var answers = map[string]answer{
 			return e.EventID, []int64{*e.AmountCents}, true
 		}, 1),
 	},
+	// Paid revenue per catalog item in micros (cents × 10,000), and paid
+	// purchases, each event once (L6-3). Every item id is non-numeric.
+	"item_revenue": {
+		keys:   []string{"item_id"},
+		values: []string{"revenue_micros", "purchases"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			if !gen.Paid(e) {
+				return "", nil, false
+			}
+			return e.ItemID, []int64{*e.AmountCents * 10_000, 1}, true
+		}, 2),
+	},
 }
 
 // FlaggedPlayers are the accounts trust and safety looks up (L11).

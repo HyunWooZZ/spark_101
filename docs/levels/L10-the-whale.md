@@ -39,6 +39,10 @@ In the Spark UI: Stages tab, a stage's summary metrics, max vs median of "Shuffl
 - **Why not more shuffle partitions?** All of one key's rows hash to one partition, however many there are.
 - **Why does the job set 128 KB partitions?** Small executors; it also scales the lab down: AQE packs the other partitions up to the target size, so skew shows as the whale's partition against a target. At 64 MB targets the same happens with gigabytes per key.
 
+## A warning about small test data
+
+AQE packs partitions up to its target size. On test data far smaller than production, a skewed key can share a partition with everything else, and skew does not show at all: this level first measured a skew ratio of 2 with 1 MB targets, and the whale only stood out at 128 KB. Test skew handling at a realistic ratio of key size to partition size, or lower the targets in the test like this level does.
+
 ## What changed since the book
 
 - AQE's skew join is on by default (Spark 3.2+), and since 3.3 can also split skew in more join shapes (`spark.sql.adaptive.forceOptimizeSkewedJoin` for cases that add a shuffle).

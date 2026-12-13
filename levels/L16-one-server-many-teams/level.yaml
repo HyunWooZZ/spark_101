@@ -66,13 +66,69 @@ quests:
       a session's operations; releasing the session (spark.stop()) ends it entirely.
 
   - id: L16-2
+    type: mission
+    title: Pools inside one application
+    points: 30
+    goal: |
+      Finance's own application (team-finance) runs a long backfill in one thread and the
+      nightly report in another. The report stands in line behind every task of the backfill.
+      Let it start as soon as a slot frees up, without stopping the backfill.
+    predict: ["L16-2 Prediction"]
+    answer: ["L16-2 Observation"]
+    run:
+      kind: sparkapp
+      manifest: finance-app.yaml
+      program: two_jobs.py
+      output: finance.daily_revenue
+      answer: daily_revenue
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 8m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance closes the books from this table.
+      - sli: report_waited_tasks
+        op: "<="
+        target: 10
+        unit: tasks
+        why: |
+          Tasks of other jobs that started after the report was submitted and before its first
+          task: how long the report stood in line, counted in tasks.
+    hints:
+      - |
+        Read "Scheduling Within an Application" in the job scheduling guide. What does Spark do by
+        default when two threads submit jobs at the same time?
+      - |
+        spark.scheduler.mode=FAIR shares between pools. Jobs in the same pool are still FIFO by
+        default, and every thread's jobs go to the pool named "default" unless they pick one.
+      - |
+        Set spark.scheduler.mode to FAIR in the manifest, and in each thread pick its own pool with
+        spark.sparkContext.setLocalProperty("spark.scheduler.pool", "<name>") before its jobs.
+    review: |
+      Within one application, the scheduler orders jobs FIFO by default: the first job's pending
+      tasks take every free slot. FAIR mode shares slots between pools, and pools are picked per
+      thread (a local property); inside a pool, jobs are FIFO unless the pool's schedulingMode is
+      FAIR (fairscheduler.xml). Fairness among jobs needs both: FAIR between pools, and each job
+      stream in its own pool.
+
+  - id: L16-3
     type: quiz
     title: Sharing a server
     points: 10
     goal: |
-      Answer the questions under "L16-2 Quiz" in NOTES.md in your own words.
-    answer: ["L16-2 Quiz"]
+      Answer the questions under "L16-3 Quiz" in NOTES.md in your own words.
+    answer: ["L16-3 Quiz"]
     review: |
       A shared Connect server isolates sessions (views, settings, artifacts) but not resources:
       every session's jobs share the same executors. Fair scheduler pools, per-team servers, and
-      Kubernetes quotas are the platform's levers.
+      Kubernetes quotas are the platform's levers. And the client is not the server: Python code
+      a query sends (UDFs, foreachBatch functions) runs in the server's Python, with the server's
+      libraries.

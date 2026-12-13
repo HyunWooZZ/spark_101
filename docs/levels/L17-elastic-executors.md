@@ -1,7 +1,7 @@
 # L17 · Elastic Executors
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Dynamic resource allocation")
-> 🎯 Quests: L17-1 🔵 · L17-2 🧠
+> 🎯 Quests: L17-1 🔵 · L17-2 💀 · L17-3 🧠
 > 📜 SLA and SLOs: `quest show L17-1` and [how grading works](../slo.md)
 
 ## The story
@@ -23,7 +23,13 @@ On Kubernetes, requesting an executor creates a pod and releasing it deletes the
 
 An executor that wrote shuffle files may be needed by a later stage that reads them. Without an external shuffle service (the Kubernetes default), Spark must keep such executors: **shuffle tracking** (`spark.dynamicAllocation.shuffleTracking.enabled`) tracks them, and `spark.dynamicAllocation.shuffleTracking.timeout` (infinite by default) bounds how long they are kept. With the defaults, an executor that ever wrote shuffle data is never released.
 
-### 3. Decommissioning
+### 3. Cached blocks pin executors too (L17-2)
+
+An executor holding cached blocks is kept until `spark.dynamicAllocation.cachedExecutorIdleTimeout`, which is infinite by default: releasing it would lose data someone asked Spark to keep. A cache that spans a long wait is a choice between holding executors and recomputing (or migrating the blocks, below).
+
+So "dynamic allocation is on and the bill did not move" has three usual causes: shuffle tracking without a timeout, cached data without a timeout, and a `minExecutors` floor.
+
+### 4. Decommissioning
 
 `spark.decommission.enabled` (with `spark.storage.decommission.shuffleBlocks.enabled`) migrates an executor's shuffle and cached blocks to others before it leaves, so releasing it, or a spot node going away, loses nothing.
 
