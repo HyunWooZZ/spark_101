@@ -32,7 +32,7 @@ Tags are per thread, so a job can label exactly the work it may want to cancel, 
 |---|---|
 | temp views, settings (`spark.conf`), registered UDFs, uploaded artifacts | executors, their cores and memory, the driver, global temp views |
 
-Inside a pool, jobs are scheduled FIFO by default: a long job that started first takes every free task slot, and a later job waits until its tasks end. The lab's server runs its `default` pool FAIR (`k8s/spark/fairscheduler.xml`), so concurrent jobs share the executors instead; while building this level, a FIFO default pool let a two-task exploration block the report completely.
+No scheduling mode preempts a running task. While building this level, an exploration that ran as two endless tasks held both executor slots, and the report could not start at all, whatever the mode. Long work should come in many short tasks, so the scheduler gets to choose again often.
 
 Resource isolation needs other levers: **fair scheduler pools** (weighted shares of the server's executors), **a server per team** (with its own quota), or **batch applications** (L15).
 
@@ -40,11 +40,11 @@ Resource isolation needs other levers: **fair scheduler pools** (weighted shares
 
 ```
 spark.scheduler.mode = FIFO (default)   jobs in submission order: the first job's pending tasks take every free slot
-spark.scheduler.mode = FAIR             slots shared between POOLS; inside a pool, jobs are FIFO unless the pool says FAIR
-spark.scheduler.pool (local property)   which pool a thread's jobs go to; "default" if unset
+spark.scheduler.mode = FAIR             a newly submitted job gets the next free slot; jobs share the executors
+spark.scheduler.pool (local property)   FAIR mode only: which pool a thread's jobs go to, for weights and minimum shares
 ```
 
-FAIR mode alone changes nothing when every thread's jobs land in the same pool: that is how a report can wait behind thousands of backfill tasks with "FAIR" in the configuration. Each job stream needs its own pool (`sc.setLocalProperty("spark.scheduler.pool", "report")` in its thread), or the pool itself must schedule FAIR (`fairscheduler.xml`).
+Measured in this level: under FIFO, the report waited behind 557 backfill tasks; under FAIR, behind 2. Setting pools while leaving the mode FIFO changes nothing: pools are ignored in FIFO mode.
 
 ### 5. The client is not the server
 

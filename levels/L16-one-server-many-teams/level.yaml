@@ -107,17 +107,17 @@ quests:
         Read "Scheduling Within an Application" in the job scheduling guide. What does Spark do by
         default when two threads submit jobs at the same time?
       - |
-        spark.scheduler.mode=FAIR shares between pools. Jobs in the same pool are still FIFO by
-        default, and every thread's jobs go to the pool named "default" unless they pick one.
+        The default spark.scheduler.mode is FIFO: the first job's pending tasks take every slot
+        that frees up. Pools (spark.scheduler.pool) only mean something in the other mode.
       - |
-        Set spark.scheduler.mode to FAIR in the manifest, and in each thread pick its own pool with
-        spark.sparkContext.setLocalProperty("spark.scheduler.pool", "<name>") before its jobs.
+        Set spark.scheduler.mode to FAIR in the manifest. Pools are optional on top: they give job
+        streams weights and minimum shares.
     review: |
       Within one application, the scheduler orders jobs FIFO by default: the first job's pending
-      tasks take every free slot. FAIR mode shares slots between pools, and pools are picked per
-      thread (a local property); inside a pool, jobs are FIFO unless the pool's schedulingMode is
-      FAIR (fairscheduler.xml). Fairness among jobs needs both: FAIR between pools, and each job
-      stream in its own pool.
+      tasks take every free slot. In FAIR mode, a newly submitted job gets the next free slot.
+      Pools (picked per thread with a local property, configured in fairscheduler.xml) add
+      weights and minimum shares between job streams, and are ignored in FIFO mode. Neither mode
+      preempts: a task that runs forever keeps its slot, so long jobs should come in short tasks.
 
   - id: L16-3
     type: quiz

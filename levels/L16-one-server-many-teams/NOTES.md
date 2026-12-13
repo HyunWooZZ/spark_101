@@ -14,8 +14,8 @@
 ## L16-2 Prediction
 
 > Two threads, one application: the backfill submits first, the report a few seconds later. Under
-> the default settings, when does the report's first task start? What changes with
-> spark.scheduler.mode=FAIR alone?
+> the default settings, when does the report's first task start? What would setting pools change
+> without changing the mode?
 
 ## L16-2 Observation
 
