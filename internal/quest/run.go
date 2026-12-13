@@ -282,10 +282,16 @@ func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 		if err != nil {
 			continue
 		}
-		if resp, err := client.Do(req); err == nil {
-			resp.Body.Close()
-			n++
+		resp, err := client.Do(req)
+		if err != nil {
+			r.printf("   cancelling job %d through the Spark UI: %v\n", j.ID, err)
+			continue
 		}
+		resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			r.printf("   cancelling job %d through the Spark UI: %s\n", j.ID, resp.Status)
+		}
+		n++
 	}
 	if n == 0 {
 		return
