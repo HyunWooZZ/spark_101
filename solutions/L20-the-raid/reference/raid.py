@@ -59,7 +59,12 @@ explorer = threading.Thread(target=explore, daemon=True)
 explorer.start()
 
 # Lineage cut into a table: it survives executors and servers.
-step("clean events", lambda s: s.table("bronze.events").dropDuplicates(["event_id"]).writeTo(CLEAN).createOrReplace())
+def clean(s):
+    s.sql("CREATE NAMESPACE IF NOT EXISTS silver")
+    s.table("bronze.events").dropDuplicates(["event_id"]).writeTo(CLEAN).createOrReplace()
+
+
+step("clean events", clean)
 
 
 def revenue(s):
