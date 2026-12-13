@@ -1,7 +1,7 @@
 # L6 · Help the Optimizer
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapters 4-5 (Spark SQL, user-defined functions, data sources)
-> 🎯 Quests: L6-1 🔵 · L6-2 🔵 · L6-3 🧠
+> 🎯 Quests: L6-1 🔵 · L6-2 🔵 · L6-3 🔵 · L6-4 🧠
 > 📜 SLA and SLOs: `quest show L6-1` and [how grading works](../slo.md)
 
 ## The story
@@ -35,6 +35,19 @@ IcebergScan(table=lake.bronze.events, ..., filters=event_time >= ..., event_time
 - **When is a UDF right?** For logic SQL cannot express: a model, a parser, a library call. Prefer Arrow-optimized or pandas UDFs then (columnar batches, far less overhead), and never for if/else.
 - **Is `to_date(event_time) = ...` pushed down?** It depends on what Spark can translate for the source; check the plan rather than guessing. A range on the raw column always is.
 - **Why does the referee count rows read, not seconds?** `input_records` is the same on every machine; seconds are not.
+
+### 3. ANSI mode: Spark 4 refuses silent wrong answers (L6-3)
+
+Spark 4.0 turned `spark.sql.ansi.enabled` on by default. Expressions that used to return NULL or a wrapped number now fail the query:
+
+| Expression | Spark 3 (non-ANSI) | Spark 4 (ANSI) | When NULL is what you mean |
+|---|---|---|---|
+| `cast('i012' AS INT)` | NULL | `CAST_INVALID_INPUT` | `try_cast` |
+| `cast(24000000000 AS INT)` | -1474836480 (wrapped) | `CAST_OVERFLOW` | a wider type (BIGINT, DECIMAL) |
+| `bigint + bigint` beyond 2^63 | wrapped | `ARITHMETIC_OVERFLOW` | `try_add`, `try_sum` |
+| `x / 0` | NULL | `DIVIDE_BY_ZERO` | `try_divide` |
+
+The fix is in the code, not the setting: turning ANSI off brings the silent wrong numbers back.
 
 ## What changed since the book
 

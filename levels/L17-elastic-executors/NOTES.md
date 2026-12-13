@@ -4,15 +4,23 @@
 
 ## L17-1 Prediction
 
-> With dynamic allocation on, when will executors be added and removed during the backfill? What
-> could keep an idle executor from being removed?
+> Dynamic allocation is on, and the executors idle for a minute. Why might none of them be removed?
 
 ## L17-1 Observation
 
 > What did `kubectl -n team-finance get pods -w` show during the wait, before and after your change?
-> Which setting made the difference?
+> Which setting made the difference, and what was its default?
 
-## L17-2 Quiz
+## L17-2 Prediction
+
+> With your L17-1 manifest, will executors go back during the wait now that the events are cached?
+> What will the second use of the events cost after your fix?
+
+## L17-2 Observation
+
+> executors_released before and after, and which trade you chose (and why).
+
+## L17-3 Quiz
 
 > 1. Why does dynamic allocation need shuffle tracking or an external shuffle service?
 > 2. What does executor decommissioning do, and when is it worth enabling?

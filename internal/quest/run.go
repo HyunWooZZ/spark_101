@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/apache/iceberg-go/catalog/rest"
@@ -207,6 +208,12 @@ func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag, phaseDir 
 	cmd := exec.CommandContext(cctx, "uv", "run", "--quiet", "--project", r.Root,
 		"python", filepath.Join(l.dir, run.Program))
 	cmd.Dir = l.dir
+	// uv starts python as its own child. On timeout, kill them both (the
+	// process group), and never wait long for a grandchild that still holds
+	// the output: a Python stuck at exit kept quest waiting for an hour.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 10 * time.Second
 	cmd.Env = append(os.Environ(),
 		"SPARK_REMOTE=sc://"+ConnectAddr,
 		"QUEST_TAG="+tag,
@@ -282,10 +289,16 @@ func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 		if err != nil {
 			continue
 		}
-		if resp, err := client.Do(req); err == nil {
-			resp.Body.Close()
-			n++
+		resp, err := client.Do(req)
+		if err != nil {
+			r.printf("   cancelling job %d through the Spark UI: %v\n", j.ID, err)
+			continue
 		}
+		resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			r.printf("   cancelling job %d through the Spark UI: %s\n", j.ID, resp.Status)
+		}
+		n++
 	}
 	if n == 0 {
 		return

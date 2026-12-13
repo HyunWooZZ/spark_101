@@ -42,6 +42,8 @@ type Job struct {
 	App         int   // index of the application's log
 	ExecutionID int64 // -1 when the job is not part of a SQL execution
 	Submitted   int64 // submission time, ms since the epoch
+	Completed   int64 // completion time, ms since the epoch (0 while running)
+	Tags        string
 	StageIDs    []int64
 	Ended       bool
 	Succeeded   bool
@@ -54,6 +56,8 @@ type Stage struct {
 }
 
 type Task struct {
+	Job              int   // index in Run.Jobs of the job that ran it
+	Launched         int64 // ms since the epoch
 	DurationMs       int64
 	Failed           bool
 	InputBytes       int64
@@ -85,14 +89,15 @@ func Read(dir, tag string, sessions ...string) (*Run, error) {
 	run := &Run{Tag: tag, Sessions: sessions, Stages: map[string]*Stage{}, Plans: map[string]string{}, latest: map[string]app{}}
 	for i, files := range apps {
 		p := parser{
-			app:    i,
-			tag:    tag,
-			suffix: "_Tag_" + tag,
-			ops:    operationTags(sessions),
-			run:    run,
-			stages: map[int64]bool{},
-			plans:  map[int64]string{},
-			jobs:   map[int64]int{},
+			app:      i,
+			tag:      tag,
+			suffix:   "_Tag_" + tag,
+			ops:      operationTags(sessions),
+			run:      run,
+			stages:   map[int64]bool{},
+			plans:    map[int64]string{},
+			jobs:     map[int64]int{},
+			stageJob: map[int64]int{},
 		}
 		for _, f := range files {
 			if err := p.file(f); err != nil {
@@ -115,6 +120,17 @@ func Read(dir, tag string, sessions ...string) (*Run, error) {
 // executors it released while they still had work coming.
 func (p *parser) finish() {
 	if len(p.jobs) == 0 {
+		return
+	}
+	if !p.sawTag {
+		// A batch application of another run: none of it is ours.
+		p.run.Jobs = p.run.Jobs[:p.first]
+		prefix := fmt.Sprintf("%d/", p.app)
+		for k := range p.run.Stages {
+			if strings.HasPrefix(k, prefix) {
+				delete(p.run.Stages, k)
+			}
+		}
 		return
 	}
 	var last int64
@@ -177,18 +193,20 @@ func seq(path string) int {
 }
 
 type parser struct {
-	app     int // index of the application's log, for keys across logs
-	first   int // index in run.Jobs of this application's first job
-	removed []int64
-	start   int64  // the application's start time
-	name    string // the application's name
-	tag     string
-	suffix  string
-	ops     []string // "_Session_<id>_Operation_" of the run's sessions
-	run     *Run
-	stages  map[int64]bool   // stage IDs of the run's jobs
-	plans   map[int64]string // every SQL execution's plan, by ID
-	jobs    map[int64]int    // job ID -> index in run.Jobs
+	app      int // index of the application's log, for keys across logs
+	first    int // index in run.Jobs of this application's first job
+	removed  []int64
+	stageJob map[int64]int // stage ID -> index in run.Jobs
+	sawTag   bool          // the application ran a tagged job
+	start    int64         // the application's start time
+	name     string        // the application's name
+	tag      string
+	suffix   string
+	ops      []string // "_Session_<id>_Operation_" of the run's sessions
+	run      *Run
+	stages   map[int64]bool   // stage IDs of the run's jobs
+	plans    map[int64]string // every SQL execution's plan, by ID
+	jobs     map[int64]int    // job ID -> index in run.Jobs
 }
 
 // event holds the fields of the listener events the referee uses (Spark's
@@ -205,6 +223,7 @@ type event struct {
 	} `json:"Job Result"`
 
 	SubmissionTime int64  `json:"Submission Time"`
+	CompletionTime int64  `json:"Completion Time"`
 	AppName        string `json:"App Name"`
 	Timestamp      int64  `json:"Timestamp"`
 
@@ -291,9 +310,14 @@ func (p *parser) event(e *event) {
 		p.plans[*e.ExecutionID] = e.PhysicalPlan
 
 	case e.Event == "SparkListenerJobStart" && e.JobID != nil:
-		if !p.tagged(e.Properties["spark.job.tags"]) {
+		// A batch application is the run's own: its other threads' jobs
+		// carry no tag (tags are per thread) but are the run's too. finish
+		// drops them if no job of the application was tagged.
+		tagged := p.tagged(e.Properties["spark.job.tags"])
+		if !tagged && p.name == connectServer {
 			return
 		}
+		p.sawTag = p.sawTag || tagged
 		exec := int64(-1)
 		if v, err := strconv.ParseInt(e.Properties["spark.sql.execution.id"], 10, 64); err == nil {
 			exec = v
@@ -302,9 +326,11 @@ func (p *parser) event(e *event) {
 			p.first = len(p.run.Jobs)
 		}
 		p.jobs[*e.JobID] = len(p.run.Jobs)
-		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, App: p.app, ExecutionID: exec, Submitted: e.SubmissionTime, StageIDs: e.StageIDs})
+		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, App: p.app, ExecutionID: exec, Submitted: e.SubmissionTime,
+			Tags: e.Properties["spark.job.tags"], StageIDs: e.StageIDs})
 		for _, s := range e.StageIDs {
 			p.stages[s] = true
+			p.stageJob[s] = len(p.run.Jobs) - 1
 		}
 
 	case e.Event == "SparkListenerApplicationStart":
@@ -317,6 +343,7 @@ func (p *parser) event(e *event) {
 		if i, ok := p.jobs[*e.JobID]; ok {
 			p.run.Jobs[i].Ended = true
 			p.run.Jobs[i].Succeeded = e.JobResult != nil && e.JobResult.Result == "JobSucceeded"
+			p.run.Jobs[i].Completed = e.CompletionTime
 		}
 
 	case e.Event == "SparkListenerStageSubmitted" && e.StageInfo != nil:
@@ -329,7 +356,8 @@ func (p *parser) event(e *event) {
 		if !p.stages[*e.StageID] {
 			return
 		}
-		t := Task{DurationMs: e.TaskInfo.FinishTime - e.TaskInfo.LaunchTime, Failed: e.TaskInfo.Failed}
+		t := Task{Job: p.stageJob[*e.StageID], Launched: e.TaskInfo.LaunchTime,
+			DurationMs: e.TaskInfo.FinishTime - e.TaskInfo.LaunchTime, Failed: e.TaskInfo.Failed}
 		if m := e.TaskMetrics; m != nil {
 			t.InputBytes = m.Input.Bytes
 			t.InputRecords = m.Input.Records
@@ -381,6 +409,9 @@ func (p *parser) stage(id, attempt int64) *Stage {
 	return st
 }
 
+// connectServer is the Spark Connect server's application name.
+const connectServer = "org.apache.spark.sql.connect.service.SparkConnectServer"
+
 // app is one application's log and start time.
 type app struct {
 	index int
@@ -397,6 +428,54 @@ func (r *Run) Running() []Job {
 		}
 	}
 	return out
+}
+
+// waited counts the tasks of other jobs that started after the first job
+// tagged tag was submitted and before its first task started: how long it
+// stood in line, in tasks. Under FIFO, a report submitted behind a long job
+// waits until every pending task of that job has started; with fair pools,
+// it gets the next free slot.
+func (r *Run) waited(tag string) int {
+	var submitted, first int64
+	ours := map[int]bool{}
+	for i, j := range r.Jobs {
+		if hasTag(j.Tags, tag) {
+			ours[i] = true
+			if submitted == 0 || j.Submitted < submitted {
+				submitted = j.Submitted
+			}
+		}
+	}
+	if len(ours) == 0 {
+		return 0
+	}
+	for _, st := range r.Stages {
+		for _, t := range st.Tasks {
+			if ours[t.Job] && (first == 0 || t.Launched < first) {
+				first = t.Launched
+			}
+		}
+	}
+	n := 0
+	for _, st := range r.Stages {
+		for _, t := range st.Tasks {
+			if !ours[t.Job] && t.Launched >= submitted && (first == 0 || t.Launched < first) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// hasTag reports whether a job's tags hold tag, set by SparkContext.addJobTag
+// (as is) or by a Connect session (..._Tag_<tag>).
+func hasTag(tags, tag string) bool {
+	for _, t := range strings.Split(tags, ",") {
+		if t == tag || strings.HasSuffix(t, "_Tag_"+tag) {
+			return true
+		}
+	}
+	return false
 }
 
 // SLIs measures the run. Durations are wall-clock and only used as a ratio
@@ -424,6 +503,7 @@ func (r *Run) SLIs() map[string]float64 {
 		"broadcast_joins":     0,
 	}
 	m["jobs_unfinished"] = float64(len(r.Running()))
+	m["report_waited_tasks"] = float64(r.waited("report"))
 	for _, st := range r.Stages {
 		if st.Attempt > 0 {
 			m["stages_retried"]++

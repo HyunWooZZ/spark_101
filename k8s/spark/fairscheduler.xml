@@ -1,10 +1,9 @@
 <?xml version="1.0"?>
 <!--
   Fair scheduler pools of the lab's Spark Connect server (spark.scheduler.mode
-  FAIR). Every session's jobs land in "default" unless they pick a pool; FAIR
-  inside it shares the executors between concurrent jobs instead of running
-  them first come, first served. A long query from one session then slows
-  others down instead of blocking them (L16).
+  FAIR). Every session's jobs land in "default" unless they pick a pool; it
+  shares the executors between concurrent jobs. No mode preempts a running
+  task: long queries should come in short tasks (L16).
 -->
 <allocations>
   <pool name="default">

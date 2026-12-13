@@ -35,6 +35,7 @@ def session() -> SparkSession:
         return _batch_session()
     remote = os.environ.get("SPARK_REMOTE", DEFAULT_REMOTE)
     spark = SparkSession.builder.remote(remote).create()
+    _short_retries(spark)
     tag = os.environ.get("QUEST_TAG")
     if tag:
         # Tags are per thread: this one marks the calling thread's work. The
@@ -48,6 +49,21 @@ def session() -> SparkSession:
             spark.catalog.clearCache()
             _cleared = True
     return spark
+
+
+def _short_retries(spark: SparkSession) -> None:
+    """Give up on an unreachable server after seconds, not the default ten
+    minutes. After a server restart, the client releases its old executions
+    in background threads that Python waits for at exit; with the default
+    policy, a finished program then hung for minutes. Recovering from a
+    restart is the program's job (a retry with a new session), not the
+    client's."""
+    try:
+        from pyspark.sql.connect.client.retries import DefaultPolicy
+
+        spark.client.set_retry_policies([DefaultPolicy(max_retries=4, max_backoff=2000)])
+    except (ImportError, AttributeError, TypeError):
+        pass
 
 
 def _record_session(spark: SparkSession) -> None:

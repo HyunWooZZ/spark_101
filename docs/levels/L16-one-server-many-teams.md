@@ -1,7 +1,7 @@
 # L16 · One Server, Many Teams
 
 > 📖 Read first: (after the book) the [Spark Connect overview](https://spark.apache.org/docs/latest/spark-connect-overview.html)
-> 🎯 Quests: L16-1 🔵 · L16-2 🧠
+> 🎯 Quests: L16-1 🔵 · L16-2 🔵 · L16-3 🧠
 > 📜 SLA and SLOs: `quest show L16-1` and [how grading works](../slo.md)
 
 ## The story
@@ -32,9 +32,23 @@ Tags are per thread, so a job can label exactly the work it may want to cancel, 
 |---|---|
 | temp views, settings (`spark.conf`), registered UDFs, uploaded artifacts | executors, their cores and memory, the driver, global temp views |
 
-Inside a pool, jobs are scheduled FIFO by default: a long job that started first takes every free task slot, and a later job waits until its tasks end. The lab's server runs its `default` pool FAIR (`k8s/spark/fairscheduler.xml`), so concurrent jobs share the executors instead; while building this level, a FIFO default pool let a two-task exploration block the report completely.
+No scheduling mode preempts a running task. While building this level, an exploration that ran as two endless tasks held both executor slots, and the report could not start at all, whatever the mode. Long work should come in many short tasks, so the scheduler gets to choose again often.
 
 Resource isolation needs other levers: **fair scheduler pools** (weighted shares of the server's executors), **a server per team** (with its own quota), or **batch applications** (L15).
+
+### 4. Inside one application: FIFO, FAIR, and pools (L16-2)
+
+```
+spark.scheduler.mode = FIFO (default)   jobs in submission order: the first job's pending tasks take every free slot
+spark.scheduler.mode = FAIR             a newly submitted job gets the next free slot; jobs share the executors
+spark.scheduler.pool (local property)   FAIR mode only: which pool a thread's jobs go to, for weights and minimum shares
+```
+
+Measured in this level: under FIFO, the report waited behind 557 backfill tasks; under FAIR, behind 2. Setting pools while leaving the mode FIFO changes nothing: pools are ignored in FIFO mode.
+
+### 5. The client is not the server
+
+With Spark Connect, the DataFrame code runs in your process only as far as building plans. Anything Python the plan carries runs on the server side: a UDF is pickled on the client and unpickled in the executors' Python; a `foreachBatch` function runs in a Python worker next to the driver. So the server's Python must have the same minor version as yours (pickles are version-specific) and every library the function imports. `spark.addArtifacts(..., pyfile=True)` ships Python files to a session; platform images ship common libraries.
 
 ## Why this way? / Other options
 

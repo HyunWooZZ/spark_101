@@ -117,6 +117,7 @@ Execution SLIs. All are counts, never seconds, so a slow runner grades the same 
 | `exchanges`, `sort_merge_joins`, `broadcast_joins`, `python_udfs`, `max_plan_operators` | the final physical plan (the last `SparkListenerSQLAdaptiveExecutionUpdate`, or the start event's plan) |
 | `output_files`, `output_snapshots` | data files in the output tables' current snapshots, and snapshots their metadata tracks, from the catalog |
 | `jobs_unfinished` | tagged jobs with no end event (left running on the shared server; quest cancels them after grading) |
+| `report_waited_tasks` | tasks of other jobs that started between the first `report`-tagged job's submission and its first task (how long the report stood in line) |
 | `executors_released` | executor removals before the application's last tagged job (dynamic allocation giving them back) |
 
 Scores: quest points minus 5 per hint (with a floor), best score kept. Same as Kafka Quest.

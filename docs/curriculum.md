@@ -24,7 +24,7 @@ Live ops and finance want more reports from the same lake, and the shared server
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
 | [L5 Read the Plan](levels/L5-read-the-plan.md) | Ch. 3, 7 | Logical and physical plans, `explain("formatted")`, why Exchanges appear (required distributions), reusing a partitioning | (none: predict three plans; then shuffle at most twice, SLO on `exchanges`) |
-| [L6 Help the Optimizer](levels/L6-help-the-optimizer.md) | Ch. 4-5 | Python UDFs vs built-ins vs pandas/Arrow UDFs under Connect (`python_udfs`), predicate pushdown and Iceberg file pruning (`input_records`) | (none: two missions and a quiz) |
+| [L6 Help the Optimizer](levels/L6-help-the-optimizer.md) | Ch. 4-5 | Python UDFs vs built-ins vs pandas/Arrow UDFs under Connect (`python_udfs`), predicate pushdown and Iceberg file pruning (`input_records`), Spark 4's ANSI mode in a Spark 3 job (try_cast, wider types) | (none: two missions and a quiz) |
 | [L7 Shuffle Diet](levels/L7-shuffle-diet.md) | Ch. 7 | The map and reduce sides of a shuffle, needless repartitions, filtering before deduplication, broadcast joins with a dimension table (`shuffle_write_bytes`) | (none: revenue by tier on a diet; Act 2 quiz and story) |
 
 ## Act 3 · Adaptive execution (group G3)
@@ -57,8 +57,8 @@ Every team now uses your Spark platform. You own the Kubernetes resources, the s
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
 | [L15 Your Own Cluster](levels/L15-your-own-cluster.md) | Ch. 1, 7 | `SparkApplication` and the operator, driver and executor pods, the memory model and `memoryOverhead` (OutOfMemoryError vs OOMKilled), ResourceQuotas; cluster managers compared (🧠) | (none: fit finance's application into its namespace's quota) |
-| [L16 One Server, Many Teams](levels/L16-one-server-many-teams.md) | (after the book) | What a Connect session isolates and what it does not, operation tags, `interruptTag`, fair pools vs a server per team (`jobs_unfinished`) | (none: an exploration that must not outlive its report) |
-| [L17 Elastic Executors](levels/L17-elastic-executors.md) | Ch. 7 | Dynamic allocation on Kubernetes, shuffle tracking and its timeout, decommissioning, executor time as cost (`executors_released`) | (none: give executors back while the job waits) |
+| [L16 One Server, Many Teams](levels/L16-one-server-many-teams.md) | (after the book) | What a Connect session isolates and what it does not, operation tags, `interruptTag` (`jobs_unfinished`); FIFO vs FAIR inside one application, pools, no preemption (`report_waited_tasks`); where a Connect client's Python runs | (none: an exploration that must not outlive its report; a report stuck behind a backfill) |
+| [L17 Elastic Executors](levels/L17-elastic-executors.md) | Ch. 7 | Dynamic allocation on Kubernetes, why it often does not shrink: shuffle tracking and cached blocks without timeouts; decommissioning, executor time as cost (`executors_released`) | A cached DataFrame pins the executors |
 | [L18 Streaming the Season](levels/L18-streaming-the-season.md) | Ch. 8 | Structured Streaming over Iceberg snapshots via Connect, checkpoints, replayed batches, idempotent sinks (`MERGE` in `foreachBatch`), state and watermarks (🧠) | The Connect server restarts mid-stream: every purchase exactly once |
 | [L19 Keep the Lake Healthy](levels/L19-keep-the-lake-healthy.md) | Ch. 9 | Iceberg maintenance procedures: `rewrite_data_files`, `expire_snapshots`, `rewrite_manifests` (`output_files`, `output_snapshots`); Act 5 story | (none: a maintenance window for another team's table) |
 

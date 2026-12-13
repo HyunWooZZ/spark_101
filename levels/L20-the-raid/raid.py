@@ -34,10 +34,11 @@ events = spark.table("bronze.events").dropDuplicates(["event_id"]).localCheckpoi
 events.createOrReplaceTempView("events")
 
 # Finance: daily revenue.
-paid = spark.sql("SELECT event_time, amount_cents FROM events WHERE event_type = 'purchase' AND amount_cents IS NOT NULL")
-rows = paid.toPandas()
+rows = spark.table("events").toPandas()  # "pandas is easier to read"
+rows = rows[(rows["event_type"] == "purchase") & rows["amount_cents"].notna()]
 rows["day"] = rows["event_time"].dt.date
 daily = rows.groupby("day").agg(revenue_cents=("amount_cents", "sum"), purchases=("amount_cents", "size")).reset_index()
+daily["revenue_cents"] = daily["revenue_cents"].astype("int64")
 spark.createDataFrame(daily).writeTo("finance.daily_revenue").createOrReplace()
 print("finance.daily_revenue written")
 

@@ -1,0 +1,15 @@
+# Finance's own application: a long backfill and the nightly report, from two
+# threads of two_jobs.py. quest adds what the platform gives every team.
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata:
+  name: finance
+spec:
+  sparkConf:
+    spark.driver.memory: "512m"
+    spark.driver.cores: "1"
+    spark.kubernetes.driver.request.cores: "250m"
+    spark.executor.instances: "2"
+    spark.executor.memory: "512m"
+    spark.executor.cores: "1"
+    spark.kubernetes.executor.request.cores: "250m"
