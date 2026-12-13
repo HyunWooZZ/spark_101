@@ -29,16 +29,19 @@ func (r *Runner) app(ctx context.Context, l *Level, run *Run, tag string) bool {
 	if ns == "" {
 		ns = TeamNamespace
 	}
-	name := "quest-" + strings.ToLower(l.ID)
+	// A new name per run: a retained run's pods and config maps keep its
+	// name, and the next run's driver would collide with them.
+	level := "quest-" + strings.ToLower(l.ID)
+	name := fmt.Sprintf("%s-%d", level, time.Now().Unix()%100000)
 	manifest := filepath.Join(l.dir, run.Manifest)
 	r.printf("▶️  Submitting %s as SparkApplication %s/%s (tag %s)\n", rel(r.Root, manifest), ns, name, tag)
 
-	doc, err := r.appManifest(ctx, manifest, ns, name, run.Program, tag)
+	doc, err := r.appManifest(ctx, manifest, ns, name, level, run.Program, tag)
 	if err != nil {
 		r.printf("\n❌ %v\n", err)
 		return false
 	}
-	if _, err := kubectlIn(ctx, ns, nil, "delete", "sparkapp", name, "--ignore-not-found", "--wait=true", "--timeout=60s"); err != nil {
+	if _, err := kubectlIn(ctx, ns, nil, "delete", "sparkapp", "-l", "quest/level="+level, "--wait=true", "--timeout=90s"); err != nil {
 		r.printf("\n❌ removing the previous run: %v\n", err)
 		return false
 	}
@@ -60,7 +63,7 @@ func (r *Runner) app(ctx context.Context, l *Level, run *Run, tag string) bool {
 
 // appManifest reads the learner's SparkApplication and adds the platform's
 // part. Settings the platform owns override the learner's.
-func (r *Runner) appManifest(ctx context.Context, path, ns, name, program, tag string) ([]byte, error) {
+func (r *Runner) appManifest(ctx context.Context, path, ns, name, level, program, tag string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -80,6 +83,7 @@ func (r *Runner) appManifest(ctx context.Context, path, ns, name, program, tag s
 	meta := child(app, "metadata")
 	meta["name"] = name
 	meta["namespace"] = ns
+	child(meta, "labels")["quest/level"] = level
 	spec := child(app, "spec")
 	// The operator runs a Python application from pyFiles.
 	delete(spec, "mainApplicationFile")
@@ -213,12 +217,20 @@ func (r *Runner) waitApp(ctx context.Context, ns, name string, timeout time.Dura
 }
 
 func (r *Runner) driverLog(ctx context.Context, ns, driver string) {
-	log, err := kubectlIn(ctx, ns, nil, "logs", driver, "--tail=15")
+	log, err := kubectlIn(ctx, ns, nil, "logs", driver, "--tail=400")
 	if err != nil || log == "" {
 		return
 	}
+	lines := strings.Split(log, "\n")
+	// The cause of a failure is the first exception, not the stack's end.
+	for _, line := range lines {
+		if strings.Contains(line, "Exception") && !strings.HasPrefix(strings.TrimSpace(line), "at ") {
+			r.printf("   The driver's first error:\n   │ %s\n", truncate(line, 300))
+			break
+		}
+	}
 	r.printf("   The driver's last lines (`kubectl -n %s logs %s` has all):\n", ns, driver)
-	for _, line := range strings.Split(log, "\n") {
+	for _, line := range lines[max(0, len(lines)-12):] {
 		r.printf("   │ %s\n", truncate(line, 200))
 	}
 }

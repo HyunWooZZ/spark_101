@@ -24,6 +24,7 @@ USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-pip \
  && pip3 install --no-cache-dir pandas==2.3.3 pyarrow==22.0.0 \
+      grpcio==1.76.0 grpcio-status==1.76.0 googleapis-common-protos==1.70.0 zstandard==0.25.0 \
  && apt-get purge -y python3-pip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 USER spark
 COPY --from=jars /jars/ /opt/spark/jars/

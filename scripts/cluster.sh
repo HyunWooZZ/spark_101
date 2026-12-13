@@ -32,10 +32,7 @@ up() {
     # Host networking: NodePorts open directly on this machine's localhost,
     # with no Docker port proxy that accepts connections for a dead pod.
     # Linux only (Codespaces, GitHub Actions).
-    local registries extra=()
-    registries=$(registry_config)
-    [[ -z "$registries" ]] || extra=(--registry-config "$registries")
-    k3d cluster create "$CLUSTER" "${extra[@]}" \
+    k3d cluster create "$CLUSTER" --registry-config "$(registry_config)" \
       --network host \
       --no-lb \
       --volume "$EVENTS:/var/spark-events@server:0" \
@@ -294,22 +291,31 @@ lab_image() {
   echo "$image"
 }
 
-# registry_config writes k3s's registries.yaml with the CI registry's
-# credentials, for k3d to put into the node at creation, and prints its path
-# (nothing when not in CI).
+# registry_config writes k3s's registries.yaml, for k3d to put into the node
+# at creation, and prints its path. Docker Hub pulls go through Google's
+# public mirror first: anonymous Docker Hub pulls are rate limited, and six
+# parallel CI jobs hit the limit (429, 2026-12-13). In CI it also holds the
+# GHCR credentials for the lab image.
 registry_config() {
-  [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]] || return 0
   local file="$ROOT/.quest/registries.yaml"
   mkdir -p "$(dirname "$file")"
   (
     umask 077
     cat >"$file" <<YAML
+mirrors:
+  docker.io:
+    endpoint:
+      - "https://mirror.gcr.io"
+YAML
+    if [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]]; then
+      cat >>"$file" <<YAML
 configs:
   "${QUEST_REGISTRY%%/*}":
     auth:
       username: "${QUEST_REGISTRY_USER:-quest}"
       password: "${QUEST_REGISTRY_TOKEN}"
 YAML
+    fi
   )
   echo "$file"
 }
