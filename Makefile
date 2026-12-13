@@ -1,0 +1,49 @@
+K3D_VERSION := v5.9.0
+UV_VERSION := 0.13.15
+DUCKDB_VERSION := v2.0.1
+DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
+
+.PHONY: tools up down status restart-connect smoke duckdb build operator
+
+## tools: install k3d and uv if missing, the DuckDB CLI into bin/, and the
+## Python environment (kubectl comes with the dev container)
+tools: bin/duckdb
+	@command -v k3d >/dev/null || curl -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
+	@command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/$(UV_VERSION)/install.sh | sh
+	uv sync
+
+bin/duckdb:
+	mkdir -p bin
+	curl -sSfL https://github.com/duckdb/duckdb/releases/download/$(DUCKDB_VERSION)/duckdb-cli-linux-$(DUCKDB_ARCH).tar.gz | tar xz -C bin duckdb
+
+## up: create the k3s cluster and start the lab (takes a few minutes the first time)
+up: tools
+	scripts/cluster.sh up
+
+## down: delete the cluster and all its data
+down:
+	scripts/cluster.sh down
+
+## status: show the Spark applications and pods
+status:
+	scripts/cluster.sh status
+
+## restart-connect: replace the Spark Connect server with a fresh one
+restart-connect:
+	scripts/cluster.sh restart-connect
+
+## smoke: test the lab end to end on a running cluster
+smoke:
+	scripts/lab-smoke.sh
+
+## duckdb: query the Iceberg tables
+duckdb: bin/duckdb
+	bin/duckdb -init scripts/lake.sql
+
+## build: build the quest CLI into bin/
+build:
+	go build -o bin/quest ./cmd/quest
+
+## operator: render the Spark operator's Helm chart into k8s/spark-operator.yaml (needs Docker)
+operator:
+	scripts/render-operator.sh

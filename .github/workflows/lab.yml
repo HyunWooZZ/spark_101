@@ -1,0 +1,92 @@
+# Smoke-tests the lab: the Spark operator, the Spark Connect server, and the
+# Iceberg lake (RustFS, Lakekeeper), end to end through a Spark Connect
+# client (scripts/lab-smoke.sh). Runs when a lab piece changes.
+#
+# Keeping CI cheap (docs/design.md, "CI cost"): a static job of a few seconds
+# catches script and manifest mistakes before a cluster starts; the cluster
+# job records how long each phase of `make up` took in the job summary.
+name: lab
+
+on:
+  pull_request:
+    paths:
+      - k8s/**
+      - scripts/cluster.sh
+      - scripts/lab-smoke.sh
+      - scripts/lake.sql
+      - smoke/**
+      - cmd/**
+      - internal/**
+      - pyproject.toml
+      - Makefile
+      - .github/workflows/lab.yml
+  workflow_dispatch:
+
+concurrency:
+  group: lab-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh
+      - name: Go
+        run: test -z "$(gofmt -l .)" && go vet ./...
+      - name: Python
+        run: python3 -m py_compile smoke/*.py
+      - name: Manifests (Kubernetes types; Spark resources are checked by the API server in the smoke job)
+        run: |
+          docker run --rm -v "$PWD/k8s:/k8s" ghcr.io/yannh/kubeconform:v0.7.0 \
+            -summary -strict -ignore-missing-schemas -ignore-filename-pattern values.yaml /k8s
+
+  smoke:
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.15"
+          enable-cache: true
+
+      - name: Build quest
+        run: make build
+
+      - name: Start cluster
+        run: |
+          echo "| phase | took |" >>"$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >>"$GITHUB_STEP_SUMMARY"
+          make up
+
+      - name: quest doctor
+        run: bin/quest doctor
+
+      - name: Smoke-test Spark Connect and the lake
+        run: |
+          start=$SECONDS
+          scripts/lab-smoke.sh
+          echo "| smoke test | $((SECONDS - start))s |" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n spark get sparkapp,deployment,pods -o wide || true
+          kubectl -n spark get sparkapp connect -o yaml || true
+          kubectl -n spark logs deployment/spark-kubernetes-operator --tail=200 || true
+          kubectl -n spark logs -l quest-role=connect-server --tail=300 || true
+          kubectl -n spark logs -l quest-role=connect-executor --tail=100 || true
+          kubectl -n spark logs deployment/lakekeeper --tail=100 || true
+          ls -laR .quest/spark-events || true

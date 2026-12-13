@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# Creates or removes the lab cluster: k3s (via k3d), the Apache Spark
+# Kubernetes Operator, PostgreSQL, RustFS + Lakekeeper (the Iceberg lake),
+# and the studio's shared Spark Connect server.
+#
+#   scripts/cluster.sh up              create everything and wait until Spark Connect answers
+#   scripts/cluster.sh down            delete the cluster
+#   scripts/cluster.sh status          show the Spark applications and pods
+#   scripts/cluster.sh restart-connect delete the Connect server and start a fresh one
+#
+# Patterns (host networking, retries while the API server settles, the
+# lakehouse bootstrap, image builds loaded into k3d) come from Kafka Quest's
+# scripts/cluster.sh.
+set -euo pipefail
+
+CLUSTER=spark-quest
+NS=spark
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Spark writes event logs here through the k3d node's /var/spark-events;
+# the referee reads them on this machine.
+EVENTS="$ROOT/.quest/spark-events"
+
+up() {
+  mkdir -p "$EVENTS"
+  # Spark runs as uid 185 in its pods; the directory belongs to this user.
+  chmod 777 "$EVENTS"
+  if ! k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
+    # Host networking: NodePorts open directly on this machine's localhost,
+    # with no Docker port proxy that accepts connections for a dead pod.
+    # Linux only (Codespaces, GitHub Actions).
+    k3d cluster create "$CLUSTER" \
+      --network host \
+      --no-lb \
+      --volume "$EVENTS:/var/spark-events@server:0" \
+      --k3s-arg "--disable=traefik@server:0" \
+      --k3s-arg "--disable=metrics-server@server:0" \
+      --wait
+  else
+    # The cluster survives a stopped Codespace but its containers do not
+    # restart on their own. Starting a running cluster is a no-op.
+    k3d cluster start "$CLUSTER" --wait
+  fi
+
+  wait_for_api
+  phase "cluster"
+
+  # The Spark image (about 1.3 GB) builds and loads into k3d in the
+  # background while the operator and the lake start: the two take about
+  # the same time, and nothing else needs the image.
+  local image_file build_pid
+  image_file=$(mktemp)
+  lab_image spark 1300 >"$image_file" &
+  build_pid=$!
+
+  kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  # Applied together so their images pull in parallel; waited for in order.
+  kubectl_apply --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
+  kubectl_apply -f "$ROOT/k8s/postgres.yaml" -f "$ROOT/k8s/rustfs.yaml" >/dev/null
+  kubectl -n "$NS" rollout status deployment/postgres --timeout=300s
+  echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
+  start_lakehouse
+  phase "postgres and lake"
+  kubectl -n "$NS" rollout status deployment/spark-kubernetes-operator --timeout=300s \
+    || { wait_for_api && kubectl -n "$NS" rollout status deployment/spark-kubernetes-operator --timeout=300s; }
+  phase "operator"
+
+  wait "$build_pid" || { echo "building or loading the Spark image failed" >&2; return 1; }
+  phase "spark image (background, remaining wait)"
+  start_connect "$(cat "$image_file")"
+  rm -f "$image_file"
+  phase "connect server"
+}
+
+# phase prints how long the step since the previous phase took, and adds it
+# to the GitHub Actions job summary in CI, so lab overhead is measured on
+# every run instead of guessed.
+PHASE_START=$SECONDS
+phase() {
+  local took=$((SECONDS - PHASE_START))
+  PHASE_START=$SECONDS
+  echo "⏱  $1: ${took}s"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    echo "| make up: $1 | ${took}s |" >>"$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+# kubectl_apply applies manifests, retrying while the API server settles: in
+# CI, right after k3d starts, it can still refuse the OpenAPI download that
+# apply validates against.
+kubectl_apply() {
+  local attempt
+  for attempt in 1 2 3; do
+    kubectl -n "$NS" apply "$@" && return 0
+    echo "kubectl apply failed (attempt $attempt); waiting for the API server" >&2
+    wait_for_api
+    sleep 5
+  done
+  return 1
+}
+
+# wait_for_api waits up to 2 minutes for the API server and the node to be ready.
+wait_for_api() {
+  local deadline=$((SECONDS + 120))
+  until kubectl get --raw=/readyz >/dev/null 2>&1; do
+    if (( SECONDS > deadline )); then
+      echo "The Kubernetes API server is not ready after 2 minutes. Try: make down && make up" >&2
+      return 1
+    fi
+    sleep 2
+  done
+  kubectl wait node --all --for=condition=Ready --timeout=120s >/dev/null
+}
+
+# Lab-only keys of RustFS (k8s/rustfs.yaml).
+S3_KEY=quest
+S3_SECRET=questquest
+
+# start_lakehouse starts RustFS and Lakekeeper, then makes sure the bucket
+# "lake", Lakekeeper's bootstrap, and the warehouse "lake" exist.
+start_lakehouse() {
+  kubectl_apply -f "$ROOT/k8s/rustfs.yaml" >/dev/null
+  kubectl -n "$NS" rollout status deployment/rustfs --timeout=300s
+  wait_for_url http://localhost:30900/health
+  # PUT creates the bucket; RustFS answers 409 if it is already there.
+  local code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT \
+    --aws-sigv4 "aws:amz:us-east-1:s3" --user "$S3_KEY:$S3_SECRET" http://localhost:30900/lake)
+  [[ "$code" == 200 || "$code" == 409 ]] || { echo "creating bucket lake: HTTP $code" >&2; return 1; }
+  echo "RustFS is ready: http://localhost:30900 (console http://localhost:30901, $S3_KEY / $S3_SECRET)"
+
+  kubectl_apply -f "$ROOT/k8s/lakekeeper.yaml" >/dev/null
+  kubectl -n "$NS" rollout status deployment/lakekeeper --timeout=300s
+  wait_for_url http://localhost:30181/health
+  local api=http://localhost:30181/management/v1
+  # A here-string, not a pipe: with pipefail, grep -q closing the pipe early
+  # can fail curl and make a bootstrapped catalog look unbootstrapped.
+  if ! grep -q '"bootstrapped":true' <<<"$(curl -sSf "$api/info")"; then
+    curl -sSf -X POST "$api/bootstrap" -H 'content-type: application/json' \
+      -d '{"accept-terms-of-use": true}' >/dev/null
+  fi
+  # Lakekeeper hands this endpoint to every client with each table, so it
+  # must work in pods and on this machine alike: the node's IP (k3d shares
+  # this machine's network) and RustFS's NodePort. The IP can change when a
+  # Codespace restarts, so it is set again on every start.
+  local node_ip profile
+  node_ip=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+  profile='{
+      "storage-profile": {"type": "s3", "bucket": "lake", "region": "us-east-1",
+        "endpoint": "http://'"$node_ip"':30900", "path-style-access": true,
+        "flavor": "s3-compat", "sts-enabled": false},
+      "storage-credential": {"type": "s3", "credential-type": "access-key",
+        "aws-access-key-id": "'"$S3_KEY"'", "aws-secret-access-key": "'"$S3_SECRET"'"}}'
+  local id
+  # Each warehouse is listed as {"id":"...","warehouse-id":"...","name":"..."}.
+  id=$(curl -sSf "$api/warehouse" | grep -o '"id":"[^"]*","warehouse-id":"[^"]*","name":"lake"' | cut -d'"' -f4 || true)
+  if [[ -z "$id" ]]; then
+    curl -sSf -X POST "$api/warehouse" -H 'content-type: application/json' \
+      -d "{\"warehouse-name\": \"lake\", ${profile#\{}" >/dev/null
+  else
+    curl -sSf -X POST "$api/warehouse/$id/storage" -H 'content-type: application/json' -d "$profile" >/dev/null
+  fi
+  echo "Lakekeeper is ready: http://localhost:30181/catalog (warehouse lake, UI http://localhost:30181/ui)"
+}
+
+# start_connect starts the Spark Connect server with image (built and loaded
+# by lab_image when not given). A server running an older image is replaced:
+# the operator does not roll a running application to a new spec.
+start_connect() {
+  local image="${1:-}" current
+  [[ -n "$image" ]] || image=$(lab_image spark 1300)
+  current=$(kubectl -n "$NS" get sparkapp connect \
+    -o jsonpath='{.spec.sparkConf.spark\.kubernetes\.container\.image}' 2>/dev/null || true)
+  if [[ -n "$current" && "$current" != "$image" ]]; then
+    echo "Replacing the Connect server ($current → $image)..."
+    kubectl -n "$NS" delete sparkapp connect --wait=true >/dev/null
+  fi
+  # A file, not a pipe: kubectl_apply may have to apply it more than once.
+  local manifest
+  manifest=$(mktemp)
+  sed "s|IMAGE|$image|" "$ROOT/k8s/spark-connect.yaml" >"$manifest"
+  kubectl_apply -f "$manifest" >/dev/null
+  rm -f "$manifest"
+  wait_for_connect
+}
+
+# wait_for_connect waits until the operator reports the Connect server
+# healthy (driver and executors running) and its gRPC port answers.
+wait_for_connect() {
+  echo "Waiting for the Spark Connect server (the first start takes a few minutes)..."
+  kubectl -n "$NS" wait sparkapp/connect \
+    --for=jsonpath='{.status.currentState.currentStateSummary}'=RunningHealthy --timeout=600s
+  local deadline=$((SECONDS + 120))
+  until (exec 3<>/dev/tcp/localhost/30152) 2>/dev/null; do
+    if (( SECONDS > deadline )); then
+      echo "Spark Connect does not answer on localhost:30152. Try: make status" >&2
+      return 1
+    fi
+    sleep 2
+  done
+  echo "Spark Connect is ready: sc://localhost:30152 (Spark UI http://localhost:30140)"
+}
+
+restart_connect() {
+  kubectl -n "$NS" delete sparkapp connect --ignore-not-found --wait=true >/dev/null
+  start_connect
+}
+
+# lab_image builds the image k8s/<name>/ describes, loads it into k3d, and
+# prints its name. The tag is a hash of the build files, so an edited
+# Dockerfile gets a new image and an unchanged one is neither rebuilt nor
+# loaded again. mb is the first build's download, for the message.
+lab_image() {
+  local tag image
+  tag=$(cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12)
+  image="spark-quest/$1:$tag"
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "Building $image (the first build downloads about $2 MB)..." >&2
+    docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
+  fi
+  if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
+    k3d image import "$image" -c "$CLUSTER" >&2
+  fi
+  echo "$image"
+}
+
+# wait_for_url waits up to two minutes until url has answered through its
+# NodePort three seconds in a row. A freshly restarted pod can answer once
+# and then drop connections for a moment while it settles.
+wait_for_url() {
+  local deadline=$((SECONDS + 120)) ok=0
+  while (( ok < 3 )); do
+    if curl -sSf -o /dev/null "$1" 2>/dev/null; then
+      ok=$((ok + 1))
+    else
+      ok=0
+    fi
+    if (( SECONDS > deadline )); then
+      echo "$1 does not answer steadily after two minutes. Try: make status" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+down() {
+  k3d cluster delete "$CLUSTER"
+}
+
+status() {
+  kubectl -n "$NS" get sparkapp,deployment,pods -o wide
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  status) status ;;
+  restart-connect) restart_connect ;;
+  *) echo "usage: $0 up|down|status|restart-connect" >&2; exit 2 ;;
+esac

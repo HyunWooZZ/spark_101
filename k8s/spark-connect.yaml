@@ -1,0 +1,107 @@
+# The studio's shared Spark Connect server: a SparkApplication whose driver
+# runs org.apache.spark.sql.connect.service.SparkConnectServer. Learner
+# programs are Spark Connect clients (pyspark-client) and reach it through
+# the NodePort below; quest puts its fault proxy in front of that from L3 on.
+#
+#   Spark Connect: sc://localhost:30152   (in the cluster: sc://connect:15002)
+#   Spark UI:      http://localhost:30140
+#
+# scripts/cluster.sh replaces IMAGE with the lab image (k8s/spark).
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata:
+  name: connect
+spec:
+  mainClass: org.apache.spark.sql.connect.service.SparkConnectServer
+  runtimeVersions:
+    sparkVersion: "4.1.4"
+  sparkConf:
+    spark.kubernetes.authenticate.driver.serviceAccountName: spark
+    spark.kubernetes.container.image: IMAGE
+    spark.kubernetes.container.image.pullPolicy: IfNotPresent
+    # The Service below selects the driver by this label, so it follows the
+    # server across restarts (each attempt is a new driver pod).
+    spark.kubernetes.driver.label.quest-role: connect-server
+    spark.kubernetes.executor.label.quest-role: connect-executor
+    spark.kubernetes.executor.podNamePrefix: connect
+
+    # Sized for a 4-core, 16 GB Codespace. Levels that study memory change these.
+    spark.driver.cores: "1"
+    spark.kubernetes.driver.request.cores: 500m
+    spark.driver.memory: 1g
+    spark.executor.instances: "2"
+    spark.executor.cores: "1"
+    spark.kubernetes.executor.request.cores: 500m
+    spark.executor.memory: 1g
+
+    # Many sessions share this server (L16): fair scheduling between jobs.
+    spark.scheduler.mode: FAIR
+
+    # The referee reads event logs from the k3d node's directory, which is
+    # this machine's .quest/spark-events (scripts/cluster.sh mounts it).
+    # Rolling files keep a long-lived server's log readable in pieces.
+    spark.eventLog.enabled: "true"
+    spark.eventLog.dir: file:///var/spark-events
+    spark.eventLog.rolling.enabled: "true"
+    spark.eventLog.rolling.maxFileSize: 32m
+
+    # The Iceberg catalog "lake": Lakekeeper (REST) with files in RustFS.
+    spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
+    spark.sql.defaultCatalog: lake
+    spark.sql.catalog.lake: org.apache.iceberg.spark.SparkCatalog
+    spark.sql.catalog.lake.type: rest
+    spark.sql.catalog.lake.uri: http://lakekeeper:8181/catalog
+    spark.sql.catalog.lake.warehouse: lake
+    spark.sql.catalog.lake.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    # Lab-only keys of k8s/rustfs.yaml. Lakekeeper also hands out the
+    # endpoint with each table (the node's IP and RustFS's NodePort).
+    spark.sql.catalog.lake.s3.endpoint: http://rustfs:9000
+    spark.sql.catalog.lake.s3.path-style-access: "true"
+    spark.sql.catalog.lake.s3.access-key-id: quest
+    spark.sql.catalog.lake.s3.secret-access-key: questquest
+    spark.sql.catalog.lake.client.region: us-east-1
+  driverSpec:
+    podTemplateSpec:
+      spec:
+        containers:
+          - name: spark-kubernetes-driver
+            env:
+              - {name: AWS_REGION, value: us-east-1}
+            volumeMounts:
+              - {name: spark-events, mountPath: /var/spark-events}
+        volumes:
+          - name: spark-events
+            hostPath:
+              path: /var/spark-events
+              type: Directory
+  executorSpec:
+    podTemplateSpec:
+      spec:
+        containers:
+          - name: spark-kubernetes-executor
+            env:
+              - {name: AWS_REGION, value: us-east-1}
+  applicationTolerations:
+    # A killed server comes back as a new driver pod (L3's boss fight relies
+    # on it). Sessions do not survive; the client must reconnect.
+    restartConfig:
+      restartPolicy: Always
+      maxRestartAttempts: 1000
+      restartBackoffMillis: 2000
+    applicationTimeoutConfig:
+      # The first start pulls nothing (the image is imported) but a busy
+      # Codespace can take a while to schedule executors.
+      driverReadyTimeoutMillis: 300000
+      executorStartTimeoutMillis: 300000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: connect
+spec:
+  type: NodePort
+  selector:
+    quest-role: connect-server
+  ports:
+    - {name: grpc, port: 15002, targetPort: 15002, nodePort: 30152}
+    - {name: ui, port: 4040, targetPort: 4040, nodePort: 30140}

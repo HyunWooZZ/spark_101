@@ -1,0 +1,17 @@
+# Overrides for the Apache Spark Kubernetes Operator's Helm chart. The
+# Codespace has no Helm, so scripts/render-operator.sh renders the chart
+# with these values into k8s/spark-operator.yaml, which is committed.
+operatorDeployment:
+  operatorPod:
+    operatorContainer:
+      # The chart asks for 1 CPU and 2 GiB, a sixth of the Codespace. The lab
+      # runs one or two applications at a time.
+      resources:
+        requests: {cpu: 200m, memory: 512Mi, ephemeral-storage: 512Mi}
+        limits: {cpu: "1", memory: 768Mi, ephemeral-storage: 1Gi}
+workloadResources:
+  namespaces:
+    # scripts/cluster.sh creates the namespace before applying the chart.
+    create: false
+    overrideWatchedNamespaces: true
+    data: [spark]

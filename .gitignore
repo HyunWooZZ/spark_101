@@ -1,0 +1,10 @@
+bin/
+# Caches, run logs, and Spark event logs (the k3d node writes them here).
+.quest/
+# The learner's record. `quest save` commits it on purpose (git add -f), for
+# pushing to the learner's own repository; it never belongs in the course.
+record/
+
+# Python
+.venv/
+__pycache__/
