@@ -1,4 +1,4 @@
-"""L12-1 wrong variant: coalesce(8) instead of 48 tasks, distribution still none.
+"""L12-1 wrong variant: repartition(8) instead of 48 tasks, distribution still none.
 
 The SLA (`quest show L12-1`) has the rules. Run it with `quest check L12-1`.
 """
@@ -7,7 +7,7 @@ import studio
 
 spark = studio.session()
 
-spark.table("bronze.events").dropDuplicates(["event_id"]).coalesce(8).createOrReplaceTempView("clean_events")
+spark.table("bronze.events").dropDuplicates(["event_id"]).repartition(8).createOrReplaceTempView("clean_events")
 
 spark.sql("""
     CREATE OR REPLACE TABLE silver.events

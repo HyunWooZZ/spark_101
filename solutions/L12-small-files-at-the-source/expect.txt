@@ -2,5 +2,6 @@
 starter L12-1 fail
 starter L12-2 pass
 reference L12-1 pass
-# Fewer tasks, still every task in every day: 8 x 30 files.
-coalesce-8 L12-1 fail
+# Fewer tasks, still every task in every day: 8 x 30 files. (coalesce would merge
+# whatever AQE left, often fewer than 8 partitions already.)
+repartition-8 L12-1 fail
