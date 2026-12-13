@@ -55,7 +55,9 @@ up() {
   # (CI saw 42-60 s usually, 291 s once): the waits below allow for that.
   local image_file build_pid
   image_file=$(mktemp)
-  lab_image spark 1300 >"$image_file" &
+  # Without the ERR trap: it belongs to this shell, which reports a failed
+  # build itself (wait, below); in the background job it fired on its own.
+  (trap - ERR; lab_image spark 1300) >"$image_file" &
   build_pid=$!
 
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
