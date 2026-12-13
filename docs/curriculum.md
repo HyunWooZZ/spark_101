@@ -27,15 +27,15 @@ Live ops and finance want more reports from the same lake, and the shared server
 | [L6 Help the Optimizer](levels/L6-help-the-optimizer.md) | Ch. 4-5 | Python UDFs vs built-ins vs pandas/Arrow UDFs under Connect (`python_udfs`), predicate pushdown and Iceberg file pruning (`input_records`) | (none: two missions and a quiz) |
 | [L7 Shuffle Diet](levels/L7-shuffle-diet.md) | Ch. 7 | The map and reduce sides of a shuffle, needless repartitions, filtering before deduplication, broadcast joins with a dimension table (`shuffle_write_bytes`) | (none: revenue by tier on a diet; Act 2 quiz and story) |
 
-## Act 3 · Adaptive execution (planned)
+## Act 3 · Adaptive execution (group G3, in progress)
 
-The rankings are correct now, but small days and big days need different settings, and nobody wants to tune per day.
+The reports are correct now, but settings tuned for one data size are wrong for the next, and a streamer just joined the studio.
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L8 Two Hundred Empty Partitions | Ch. 12 | AQE basics, runtime statistics, partition coalescing, output file sizes | The generator alternates tiny and huge days |
-| L9 The Join Changed Its Mind | Ch. 12 | Join switching at runtime (sort-merge to broadcast), local shuffle readers, dynamic partition pruning | A dimension table that is small on most days and large on one |
-| L10 The Whale | Ch. 7, 12 | Data skew: AQE skew join, why AQE cannot fix skewed aggregations, salting, two-phase aggregation | `hot_key_ratio` puts 40% of the rows on one player: SLO on the slowest task vs the median |
+| [L8 Two Hundred Empty Partitions](levels/L8-two-hundred-empty-partitions.md) | Ch. 12 | AQE basics, query stages and runtime statistics, partition coalescing, output files vs tasks (`output_files`, `tasks`) | (none: a hand-tuned job, then a quiz) |
+| [L9 The Join Changed Its Mind](levels/L9-the-join-changed-its-mind.md) | Ch. 7, 12 | Static size estimates vs runtime sizes, sort-merge to broadcast at runtime, local shuffle reads, dynamic partition pruning (`sort_merge_joins`) | (none: big spenders joined back to every event) |
+| [L10 The Whale](levels/L10-the-whale.md) | Ch. 7, 12 | Data skew: what AQE's skew join splits and what it cannot (windows, non-combinable aggregations), finer keys, salting (`skew_ratio` in shuffle records) | One player makes 30% of the events (`hot_key_ratio: 0.3`); Act 3 quiz and story |
 
 ## Act 4 · Performance tuning (planned)
 

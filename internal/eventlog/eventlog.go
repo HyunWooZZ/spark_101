@@ -41,15 +41,18 @@ type Stage struct {
 }
 
 type Task struct {
-	DurationMs        int64
-	Failed            bool
-	InputBytes        int64
-	InputRecords      int64
-	ShuffleReadBytes  int64
-	ShuffleWriteBytes int64
-	MemorySpilled     int64
-	DiskSpilled       int64
-	ResultBytes       int64
+	DurationMs       int64
+	Failed           bool
+	InputBytes       int64
+	InputRecords     int64
+	ShuffleReadBytes int64
+	// ShuffleReadRecords is what skew is measured in: records are the same
+	// on every machine, durations are not.
+	ShuffleReadRecords int64
+	ShuffleWriteBytes  int64
+	MemorySpilled      int64
+	DiskSpilled        int64
+	ResultBytes        int64
 }
 
 // Read parses every event log under dir (rolling logs are directories of
@@ -156,8 +159,9 @@ type event struct {
 		MemorySpilled int64 `json:"Memory Bytes Spilled"`
 		DiskSpilled   int64 `json:"Disk Bytes Spilled"`
 		ShuffleRead   struct {
-			Remote int64 `json:"Remote Bytes Read"`
-			Local  int64 `json:"Local Bytes Read"`
+			Remote  int64 `json:"Remote Bytes Read"`
+			Local   int64 `json:"Local Bytes Read"`
+			Records int64 `json:"Total Records Read"`
 		} `json:"Shuffle Read Metrics"`
 		ShuffleWrite struct {
 			Bytes int64 `json:"Shuffle Bytes Written"`
@@ -259,6 +263,7 @@ func (p *parser) event(e *event) {
 			t.InputBytes = m.Input.Bytes
 			t.InputRecords = m.Input.Records
 			t.ShuffleReadBytes = m.ShuffleRead.Remote + m.ShuffleRead.Local
+			t.ShuffleReadRecords = m.ShuffleRead.Records
 			t.ShuffleWriteBytes = m.ShuffleWrite.Bytes
 			t.MemorySpilled = m.MemorySpilled
 			t.DiskSpilled = m.DiskSpilled
@@ -294,6 +299,7 @@ func (p *parser) stage(id, attempt int64) *Stage {
 func (r *Run) SLIs() map[string]float64 {
 	m := map[string]float64{
 		"jobs":                float64(len(r.Jobs)),
+		"tasks":               0,
 		"stages_retried":      0,
 		"tasks_failed":        0,
 		"shuffle_write_bytes": 0,
@@ -306,31 +312,38 @@ func (r *Run) SLIs() map[string]float64 {
 		"result_bytes":        0,
 		"max_plan_operators":  0,
 		"python_udfs":         0,
+		"sort_merge_joins":    0,
+		"broadcast_joins":     0,
 	}
 	for _, st := range r.Stages {
 		if st.Attempt > 0 {
 			m["stages_retried"]++
 		}
-		var durations []int64
+		var records []int64
 		for _, t := range st.Tasks {
 			if t.Failed {
 				m["tasks_failed"]++
 				continue
 			}
+			m["tasks"]++
 			m["shuffle_write_bytes"] += float64(t.ShuffleWriteBytes)
 			m["shuffle_read_bytes"] += float64(t.ShuffleReadBytes)
 			m["input_bytes"] += float64(t.InputBytes)
 			m["input_records"] += float64(t.InputRecords)
 			m["spill_bytes"] += float64(t.MemorySpilled + t.DiskSpilled)
 			m["result_bytes"] += float64(t.ResultBytes)
-			durations = append(durations, t.DurationMs)
+			if t.ShuffleReadRecords > 0 {
+				records = append(records, t.ShuffleReadRecords)
+			}
 		}
-		if ratio := skew(durations); ratio > m["skew_ratio"] {
+		if ratio := skew(records); ratio > m["skew_ratio"] {
 			m["skew_ratio"] = ratio
 		}
 	}
 	for _, plan := range r.Plans {
 		m["exchanges"] += float64(Count(plan, "Exchange"))
+		m["sort_merge_joins"] += float64(Count(plan, "SortMergeJoin"))
+		m["broadcast_joins"] += float64(Count(plan, "BroadcastHashJoin") + Count(plan, "BroadcastNestedLoopJoin"))
 		for _, op := range pythonOperators {
 			m["python_udfs"] += float64(Count(plan, op))
 		}
@@ -341,15 +354,16 @@ func (r *Run) SLIs() map[string]float64 {
 	return m
 }
 
-// skew is the slowest task's duration over the median, for stages with
-// enough tasks for a median to mean something.
-func skew(durations []int64) float64 {
-	if len(durations) < 4 {
+// skew is the most shuffle records one task read over the median, for
+// stages that read a shuffle with enough tasks for a median to mean
+// something.
+func skew(records []int64) float64 {
+	if len(records) < 4 {
 		return 0
 	}
-	slices.Sort(durations)
-	median := durations[len(durations)/2]
-	return float64(durations[len(durations)-1]) / float64(max(median, 1))
+	slices.Sort(records)
+	median := records[len(records)/2]
+	return float64(records[len(records)-1]) / float64(max(median, 1))
 }
 
 // Count counts operators named exactly op ("Exchange" is a shuffle,

@@ -140,6 +140,19 @@ func Scan(ctx context.Context, cat *rest.Catalog, name string, columns ...string
 	return at, nil
 }
 
+// Files counts the data files of a table's current snapshot.
+func Files(ctx context.Context, cat *rest.Catalog, name string) (int, error) {
+	tbl, err := Load(ctx, cat, name)
+	if err != nil {
+		return 0, err
+	}
+	tasks, err := tbl.Scan().PlanFiles(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("plan %s: %w", name, err)
+	}
+	return len(tasks), nil
+}
+
 func ensureNamespace(ctx context.Context, cat *rest.Catalog, ns table.Identifier) error {
 	ok, err := cat.CheckNamespaceExists(ctx, ns)
 	if err != nil {
