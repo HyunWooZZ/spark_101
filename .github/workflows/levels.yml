@@ -114,7 +114,12 @@ jobs:
 
       - name: Cluster state on failure
         if: failure()
+        # A cluster whose API server stopped answering must not hang the job:
+        # a cancelled job keeps no logs at all.
+        timeout-minutes: 3
+        env:
+          KUBECTL: kubectl --request-timeout=15s
         run: |
-          kubectl -n spark get sparkapp,pods -o wide || true
-          kubectl -n spark get events --sort-by=.lastTimestamp | tail -40 || true
-          kubectl -n spark logs -l quest-role=connect-server --tail=200 || true
+          $KUBECTL -n spark get sparkapp,pods -o wide || true
+          $KUBECTL -n spark get events --sort-by=.lastTimestamp | tail -40 || true
+          $KUBECTL -n spark logs -l quest-role=connect-server --tail=200 || true

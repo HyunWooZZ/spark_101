@@ -11,7 +11,7 @@
 # Patterns (host networking, retries while the API server settles, the
 # lakehouse bootstrap, image builds loaded into k3d) come from Kafka Quest's
 # scripts/cluster.sh.
-set -euo pipefail
+set -Eeuo pipefail  # -E: functions inherit the ERR trap (diagnose)
 
 CLUSTER=spark-quest
 NS=spark
@@ -21,6 +21,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EVENTS="$ROOT/.quest/spark-events"
 
 up() {
+  # On any failure, show why in this step's own log: the pods, recent
+  # events, and the nodes. Every kubectl call has a timeout, so a cluster
+  # whose API server stopped answering cannot hang the diagnosis.
+  trap 'diagnose' ERR
   mkdir -p "$EVENTS"
   # Spark runs as uid 185 in its pods; the directory belongs to this user.
   chmod 777 "$EVENTS"
@@ -82,6 +86,19 @@ phase() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "| make up: $1 | ${took}s |" >>"$GITHUB_STEP_SUMMARY"
   fi
+}
+
+diagnose() {
+  trap - ERR
+  echo "::group::make up failed: cluster state" >&2
+  local k=(kubectl --request-timeout=15s)
+  "${k[@]}" get nodes -o wide >&2 || true
+  "${k[@]}" -n "$NS" get sparkapp,deployment,pods -o wide >&2 || true
+  "${k[@]}" -n "$NS" get events --sort-by=.lastTimestamp 2>/dev/null | tail -30 >&2 || true
+  "${k[@]}" describe node 2>/dev/null | grep -A8 -E "^Conditions:|^Allocated resources:" >&2 || true
+  docker stats --no-stream >&2 || true
+  df -h / >&2 || true
+  echo "::endgroup::" >&2
 }
 
 # kubectl_apply applies manifests, retrying while the API server settles: in
