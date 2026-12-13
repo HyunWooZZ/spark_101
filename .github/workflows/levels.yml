@@ -5,9 +5,13 @@
 # Keeping CI cheap (docs/design.md, "CI cost"):
 #   - the static job (seconds) gates the cluster job, and unit tests run in
 #     it, so nothing waits on a separate test job;
-#   - only the levels a change can affect are played (scripts/ci-plan.sh);
-#   - all of them share one cluster and one Spark Connect server, and the
-#     generated data is written once per spec and reused by every variant.
+#   - only the level groups (Acts) a change can affect are played
+#     (scripts/ci-plan.sh); each group gets one cluster, groups run in
+#     parallel, and a group's levels share its cluster and Connect server;
+#   - generated data is written once per spec and reused by every variant.
+#
+# Reference solutions live in the solutions branch. A pull request that
+# changes them pushes solutions-pr/<its branch>, which CI uses instead.
 name: levels
 
 on:
@@ -31,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      levels: ${{ steps.plan.outputs.levels }}
+      groups: ${{ steps.plan.outputs.groups }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,29 +51,41 @@ jobs:
         run: shellcheck scripts/*.sh
       - name: Levels load
         run: go run ./cmd/quest status >/dev/null
-      - name: Pick levels
+      - name: Pick level groups
         id: plan
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            levels="${{ github.event.inputs.levels }}"
-            [[ -n "$levels" ]] || levels=$(scripts/ci-plan.sh --all)
+            if [[ -n "${{ github.event.inputs.levels }}" ]]; then
+              groups=$(scripts/ci-plan.sh --levels "${{ github.event.inputs.levels }}")
+            else
+              groups=$(scripts/ci-plan.sh --all)
+            fi
           else
-            levels=$(scripts/ci-plan.sh "origin/${{ github.base_ref }}")
+            groups=$(scripts/ci-plan.sh "origin/${{ github.base_ref }}")
           fi
-          echo "levels=$levels" >>"$GITHUB_OUTPUT"
-          echo "Levels to play: ${levels:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "groups=$groups" >>"$GITHUB_OUTPUT"
+          echo "Level groups to play: $groups" | tee -a "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: static
-    if: needs.static.outputs.levels != ''
+    if: needs.static.outputs.groups != '[]'
+    name: verify (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.static.outputs.groups) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
       - name: Fetch reference solutions
         run: |
-          git fetch --depth=1 origin solutions
+          branch=solutions
+          pr="solutions-pr/${{ github.head_ref || github.ref_name }}"
+          if git ls-remote --exit-code --heads origin "$pr" >/dev/null; then branch="$pr"; fi
+          echo "Reference solutions from $branch"
+          git fetch --depth=1 origin "$branch"
           git archive FETCH_HEAD solutions | tar -x
 
       - uses: actions/setup-go@v5
@@ -84,6 +100,9 @@ jobs:
       - name: Build quest
         run: make build
 
+      - name: Watch memory
+        run: nohup scripts/ci-watch.sh >/dev/null 2>&1 &
+
       - name: Start cluster
         run: |
           echo "| phase | took |" >>"$GITHUB_STEP_SUMMARY"
@@ -93,12 +112,22 @@ jobs:
       - name: quest doctor
         run: bin/quest doctor
 
-      - name: Verify ${{ needs.static.outputs.levels }}
-        run: scripts/verify-level.sh ${{ needs.static.outputs.levels }}
+      - name: Verify ${{ matrix.levels }}
+        run: scripts/verify-level.sh ${{ matrix.levels }}
+
+      - name: Memory and pods over time
+        if: always()
+        timeout-minutes: 1
+        run: tail -n 400 .quest/ci-watch.log || true
 
       - name: Cluster state on failure
         if: failure()
+        # A cluster whose API server stopped answering must not hang the job:
+        # a cancelled job keeps no logs at all.
+        timeout-minutes: 3
+        env:
+          KUBECTL: kubectl --request-timeout=15s
         run: |
-          kubectl -n spark get sparkapp,pods -o wide || true
-          kubectl -n spark get events --sort-by=.lastTimestamp | tail -40 || true
-          kubectl -n spark logs -l quest-role=connect-server --tail=200 || true
+          $KUBECTL -n spark get sparkapp,pods -o wide || true
+          $KUBECTL -n spark get events --sort-by=.lastTimestamp | tail -40 || true
+          $KUBECTL -n spark logs -l quest-role=connect-server --tail=200 || true

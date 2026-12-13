@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/apache/iceberg-go/catalog/rest"
+
 	"spark101/internal/eventlog"
 	"spark101/internal/gen"
 	"spark101/internal/lake"
@@ -67,8 +69,24 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 // report runs a report quest: data, the learner's program, the referee.
 func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]float64, error) {
 	run := q.Run
-	ans, err := findAnswer(run.Answer)
-	if err != nil {
+	outputs := run.AllOutputs()
+	type graded struct {
+		Output
+		ans  answer
+		want func() referee.Want
+	}
+	var gs []graded
+	var adds []func(time.Time, []gen.Event)
+	for _, o := range outputs {
+		ans, err := findAnswer(o.Answer)
+		if err != nil {
+			return nil, err
+		}
+		add, want := ans.start()
+		adds = append(adds, add)
+		gs = append(gs, graded{o, ans, want})
+	}
+	if err := ensureServer(ctx, r.printf); err != nil {
 		return nil, err
 	}
 	cat, err := lake.Open(ctx)
@@ -76,52 +94,47 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		return nil, fmt.Errorf("the lake's catalog: %w (is the lab up? `quest doctor`)", err)
 	}
 
-	add, want := ans.start()
 	start := time.Now()
 	r.printf("🗂️  Checking %s (%d days, %d events a day)...\n", gen.EventsTable, run.Data.Days, run.Data.EventsPerDay)
-	wrote, err := gen.Ensure(ctx, cat, run.Data, add)
+	wrote, err := gen.Ensure(ctx, cat, run.Data, adds...)
 	if err != nil {
 		return nil, err
 	}
 	if wrote {
 		r.printf("   wrote it in %s (written once; later checks reuse it)\n", time.Since(start).Round(time.Second))
 	}
-	if err := lake.Drop(ctx, cat, run.Output); err != nil {
-		return nil, fmt.Errorf("dropping %s before the run: %w", run.Output, err)
+	for _, g := range gs {
+		if err := lake.Drop(ctx, cat, g.Table); err != nil {
+			return nil, fmt.Errorf("dropping %s before the run: %w", g.Table, err)
+		}
 	}
 
 	tag := strings.ReplaceAll(strings.ToLower(q.ID), "-", "_") + fmt.Sprintf("_%d", time.Now().UnixNano())
+	ph, err := newPhases(r.Root, tag, run.Chaos, r.printf)
+	if err != nil {
+		return nil, err
+	}
+	wctx, stopWatch := context.WithCancel(ctx)
+	go ph.watch(wctx)
 	r.printf("▶️  Running %s (Spark Connect tag %s)\n", rel(r.Root, filepath.Join(l.dir, run.Program)), tag)
-	ok := r.program(ctx, l, run, tag)
+	ok := r.program(ctx, l, run, tag, ph.dir)
+	stopWatch()
+	if err := ph.error(); err != nil {
+		return nil, err
+	}
 
-	sli := map[string]float64{"completed": 0}
+	sli := map[string]float64{"completed": 0, "wrong_rows": 0}
 	if ok {
 		sli["completed"] = 1
 	}
-	at, err := lake.Scan(ctx, cat, run.Output, append(append([]string{}, ans.keys...), ans.values...)...)
-	switch {
-	case errors.Is(err, lake.ErrNoTable):
-		r.printf("\n❌ %s does not exist: the program must create it.\n", run.Output)
-		sli["wrong_rows"] = float64(len(want()))
-	case err != nil:
-		r.printf("\n❌ Reading %s: %v\n", run.Output, err)
-		sli["wrong_rows"] = float64(len(want()))
-	default:
-		d, err := referee.Compare(at, ans.keys, ans.values, want())
-		at.Release()
-		if err != nil {
-			r.printf("\n❌ %s: %v\n", run.Output, err)
-			sli["wrong_rows"] = float64(len(want()))
-			break
+	if len(run.Chaos) > 0 {
+		sli["chaos_missed"] = float64(ph.missed())
+		if ph.missed() > 0 {
+			r.printf("\n❌ The program never reached a phase where quest injects a failure. Keep the studio.phase(...) calls of the starter code.\n")
 		}
-		sli["wrong_rows"] = float64(d.Rows())
-		if d.Rows() > 0 {
-			r.printf("\n🔎 %s differs from the ledger: %d missing, %d extra, %d wrong rows. For example:\n",
-				run.Output, d.Missing, d.Extra, d.Wrong)
-			for _, e := range d.Examples {
-				r.printf("   - %s\n", e)
-			}
-		}
+	}
+	for _, g := range gs {
+		sli["wrong_rows"] += r.compare(ctx, cat, g.Table, g.ans, g.want())
 	}
 
 	er, err := r.eventLog(ctx, tag)
@@ -138,9 +151,37 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 	return sli, nil
 }
 
+// compare grades one output table and returns its wrong rows; a missing or
+// unreadable table counts every expected row as wrong.
+func (r *Runner) compare(ctx context.Context, cat *rest.Catalog, table string, ans answer, want referee.Want) float64 {
+	at, err := lake.Scan(ctx, cat, table, append(append([]string{}, ans.keys...), ans.values...)...)
+	switch {
+	case errors.Is(err, lake.ErrNoTable):
+		r.printf("\n❌ %s does not exist: the program must create it.\n", table)
+		return float64(len(want))
+	case err != nil:
+		r.printf("\n❌ Reading %s: %v\n", table, err)
+		return float64(len(want))
+	}
+	defer at.Release()
+	d, err := referee.Compare(at, ans.keys, ans.values, want)
+	if err != nil {
+		r.printf("\n❌ %s: %v\n", table, err)
+		return float64(len(want))
+	}
+	if d.Rows() > 0 {
+		r.printf("\n🔎 %s differs from the ledger: %d missing, %d extra, %d wrong rows. For example:\n",
+			table, d.Missing, d.Extra, d.Wrong)
+		for _, e := range d.Examples {
+			r.printf("   - %s\n", e)
+		}
+	}
+	return float64(d.Rows())
+}
+
 // program runs the learner's Python program as a Spark Connect client and
 // streams its output, indented. It reports whether the program exited 0.
-func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag string) bool {
+func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag, phaseDir string) bool {
 	timeout := run.Timeout.Duration
 	if timeout == 0 {
 		timeout = 5 * time.Minute
@@ -153,6 +194,7 @@ func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag string) bo
 	cmd.Env = append(os.Environ(),
 		"SPARK_REMOTE=sc://"+ConnectAddr,
 		"QUEST_TAG="+tag,
+		"QUEST_PHASE_DIR="+phaseDir,
 		"PYTHONPATH="+filepath.Join(r.Root, "python"),
 		"PYTHONUNBUFFERED=1",
 	)
@@ -210,6 +252,9 @@ func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error
 // grade prints the SLO table and reports whether every SLO is met.
 func (r *Runner) grade(q *Quest, sli map[string]float64) bool {
 	slos := append([]SLO{{SLI: "completed", Op: ">=", Target: 1}}, q.SLOs...)
+	if _, ok := sli["chaos_missed"]; ok {
+		slos = append(slos, SLO{SLI: "chaos_missed", Op: "<=", Target: 0, Unit: "failures"})
+	}
 	if len(q.Answer) > 0 {
 		slos = append(slos, SLO{SLI: "notes_missing", Op: "<=", Target: 0, Unit: "sections"})
 	}

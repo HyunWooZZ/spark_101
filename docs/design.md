@@ -181,6 +181,14 @@ Kafka Quest's level CI showed where the time goes (run of 2026-12-13, six levels
 | Measure every run | `make up` writes the time of each phase to the job summary, and so will each level's variants, so optimizations follow numbers |
 | Small pieces | Operator requests trimmed from 1 CPU / 2 GiB to 200m / 512 MiB; executors start with 500m CPU requests so three Spark pods fit beside the lake on a 4-core runner |
 
+### Failures at phases, not at times
+
+A boss fight injects its failure when the learner's program reaches a phase it marks with `studio.phase(name)` (kept from the starter code): the helper announces the phase in the run's phase directory and waits until quest has crashed the pods (`chaos:` in `level.yaml`, actions `kill_server` and `kill_executors`). A delay would hit a fast run after it finished and a slow run before it started; a phase hits the same point of the program on every machine. A program that drops the phase call fails the `chaos_missed` SLO.
+
+### Level groups
+
+Levels are built and verified in groups, one per Act: G1 = Act 1 (L1-L4), G2 = Act 2 (L5-L7), G3 = Act 3 (L8-L10), G4 = Act 4 (L11-L14), G5 = Act 5 (L15-L19), G6 = the raid (L20). Each group lands as one pull request, and CI plays each affected group on its own cluster, the groups in parallel (`scripts/ci-plan.sh` emits the matrix).
+
 ### Stage 2: Arena (later)
 
 Per-learner namespaces on a shared cluster, with the same `quest` and referee. Spark Connect makes this natural: one server per learner, or one per team with session isolation.

@@ -1,16 +1,6 @@
 # Partition Studio's operational database: players, items, and prices that
 # reports join with (over JDBC), and Lakekeeper's catalog database.
 # Copied from Kafka Quest, which also uses it as a CDC source.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: postgres
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 1Gi
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -46,10 +36,15 @@ spec:
             limits: {memory: 384Mi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/postgresql/data}
+      # A directory on the k3d node instead of a PersistentVolumeClaim: the
+      # local-path provisioner occasionally left a claim unbound for minutes
+      # when several were created at once (CI, 2026-12-13). The node's
+      # filesystem survives a stopped Codespace like a volume would.
       volumes:
         - name: data
-          persistentVolumeClaim:
-            claimName: postgres
+          hostPath:
+            path: /var/lib/spark-quest/postgres
+            type: DirectoryOrCreate
 ---
 apiVersion: v1
 kind: Service

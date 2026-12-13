@@ -49,7 +49,7 @@ jobs:
   smoke:
     needs: static
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -64,6 +64,9 @@ jobs:
 
       - name: Build quest
         run: make build
+
+      - name: Watch memory
+        run: nohup scripts/ci-watch.sh >/dev/null 2>&1 &
 
       - name: Start cluster
         run: |
@@ -89,17 +92,27 @@ jobs:
           path: .quest/spark-events
           retention-days: 7
 
+      - name: Memory and pods over time
+        if: always()
+        timeout-minutes: 1
+        run: tail -n 400 .quest/ci-watch.log || true
+
       - name: Cluster state on failure
         if: failure()
+        # A cluster whose API server stopped answering must not hang the job:
+        # a cancelled job keeps no logs at all.
+        timeout-minutes: 3
+        env:
+          KUBECTL: kubectl --request-timeout=15s
         run: |
-          kubectl -n spark get sparkapp,deployment,pods -o wide || true
-          kubectl -n spark get events --sort-by=.lastTimestamp | tail -60 || true
-          kubectl -n spark get pods -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount,LAST:.status.containerStatuses[0].lastState.terminated.reason,WAITING:.status.containerStatuses[0].state.waiting.reason' || true
-          kubectl -n spark describe pods -l spark-role=driver | tail -40 || true
-          kubectl -n spark get sparkapp connect -o jsonpath='{.status}' || true; echo
-          kubectl -n spark logs deployment/spark-kubernetes-operator --previous --tail=100 || true
-          kubectl -n spark logs deployment/spark-kubernetes-operator --tail=200 || true
-          kubectl -n spark logs -l quest-role=connect-server --tail=300 || true
-          kubectl -n spark logs -l quest-role=connect-executor --tail=100 || true
-          kubectl -n spark logs deployment/lakekeeper --tail=100 || true
+          $KUBECTL -n spark get sparkapp,deployment,pods -o wide || true
+          $KUBECTL -n spark get events --sort-by=.lastTimestamp | tail -60 || true
+          $KUBECTL -n spark get pods -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount,LAST:.status.containerStatuses[0].lastState.terminated.reason,WAITING:.status.containerStatuses[0].state.waiting.reason' || true
+          $KUBECTL -n spark describe pods -l spark-role=driver | tail -40 || true
+          $KUBECTL -n spark get sparkapp connect -o jsonpath='{.status}' || true; echo
+          $KUBECTL -n spark logs deployment/spark-kubernetes-operator --previous --tail=100 || true
+          $KUBECTL -n spark logs deployment/spark-kubernetes-operator --tail=200 || true
+          $KUBECTL -n spark logs -l quest-role=connect-server --tail=300 || true
+          $KUBECTL -n spark logs -l quest-role=connect-executor --tail=100 || true
+          $KUBECTL -n spark logs deployment/lakekeeper --tail=100 || true
           ls -laR .quest/spark-events || true

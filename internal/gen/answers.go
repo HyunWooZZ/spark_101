@@ -56,3 +56,62 @@ func (a *DailyRevenue) Sorted() []RevenueDay {
 	})
 	return out
 }
+
+// Once filters events to each event_id's first occurrence, the way every
+// report deduplicates the at-least-once delivery upstream.
+type Once struct{ seen map[string]bool }
+
+func NewOnce() *Once { return &Once{seen: map[string]bool{}} }
+
+func (o *Once) First(e Event) bool {
+	if o.seen[e.EventID] {
+		return false
+	}
+	o.seen[e.EventID] = true
+	return true
+}
+
+// Paid reports a purchase that earned money.
+func Paid(e Event) bool { return e.EventType == Purchase && e.AmountCents != nil }
+
+// XP is the season experience an event is worth: 1 for a login, 10 for a
+// finished match, 5 for a paid purchase, nothing otherwise.
+func XP(e Event) int64 {
+	switch {
+	case e.EventType == Login:
+		return 1
+	case e.EventType == MatchEnd:
+		return 10
+	case Paid(e):
+		return 5
+	}
+	return 0
+}
+
+// SeasonXP is the season leaderboard: at the end of every UTC day, a
+// player's score keeps 90% of itself (integer division: xp * 9 / 10) and
+// gains the day's XP (XP, each event once). Days are processed in order, so
+// the score is a recurrence that only an iteration over days computes.
+// Every player who ever earned XP has a row, even if it decayed to 0.
+type SeasonXP struct {
+	XP   map[string]int64
+	once *Once
+}
+
+func NewSeasonXP() *SeasonXP { return &SeasonXP{XP: map[string]int64{}, once: NewOnce()} }
+
+// Add applies one day; Generate calls it for days in order.
+func (s *SeasonXP) Add(_ time.Time, events []Event) {
+	day := map[string]int64{}
+	for _, e := range events {
+		if xp := XP(e); xp > 0 && s.once.First(e) {
+			day[e.PlayerID] += xp
+		}
+	}
+	for p, xp := range s.XP {
+		s.XP[p] = xp * 9 / 10
+	}
+	for p, xp := range day {
+		s.XP[p] += xp
+	}
+}

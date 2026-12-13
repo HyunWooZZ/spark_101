@@ -1,0 +1,124 @@
+id: L4
+act: 1
+title: Lost Executors
+book: "Ch. 1, 7 Introduction, Optimizing and Tuning"
+guide: docs/levels/L4-lost-executors.md
+notes: NOTES.md
+
+sla: |
+  The game shows liveops.season_xp (player_id, xp) on the season leaderboard. A player's
+  score decays every day: at the end of each UTC day it keeps 90% of itself (integer
+  division, xp * 9 div 10) and gains that day's XP (1 per login, 10 per finished match,
+  5 per paid purchase; each event once). Every player who ever earned XP has a row. The
+  job must finish exact even when executor pods are lost, and the plans it sends to the
+  shared server must stay small enough to analyze quickly.
+
+quests:
+  - id: L4-1
+    type: mission
+    title: The season leaderboard
+    points: 30
+    goal: |
+      season_xp.py computes the leaderboard day by day, and its plan grows with every day.
+      Keep the plans small (cut the lineage every few days) and the table exact.
+    predict: ["L4-1 Prediction"]
+    run:
+      program: season_xp.py
+      output: liveops.season_xp
+      answer: season_xp
+      data: &studio
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 10m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Players see their rank; one wrong score is a support ticket.
+      - sli: max_plan_operators
+        op: "<="
+        target: 120
+        unit: operators
+        why: |
+          Thirty days of lineage is a plan of hundreds of operators that the server re-analyzes
+          and re-optimizes for every action. Cutting the lineage keeps each plan to a few days.
+    hints:
+      - |
+        A plan is the whole recipe from the source table. After thirty iterations, the recipe
+        for today's leaderboard contains every previous day, and the analyzer gives up on it
+        (read the error: raising the limit it names only postpones the problem). How can a
+        DataFrame forget its recipe and keep only its result?
+      - |
+        DataFrame.localCheckpoint() and DataFrame.checkpoint() in the PySpark API reference, and
+        writing an intermediate table and reading it back. All three cut the lineage.
+      - |
+        Every few days, materialize the running season (one of the three ways) and continue the
+        loop from the materialized DataFrame.
+    review: |
+      Lineage lets Spark recompute any lost partition from the source, but it is also the plan
+      the driver must analyze and optimize for every action. Thirty days of it is more than the
+      analyzer will resolve ("Max iterations (100) reached for batch Resolution"). Iterative jobs
+      cut it periodically; L4-2 shows that the three ways to cut it are not equally safe.
+
+  - id: L4-2
+    type: boss
+    title: Executors die
+    points: 40
+    goal: |
+      The same job, and quest kills every executor pod at studio.phase("checkpointed"), right
+      after your loop. The job must still finish exact, with small plans.
+    predict: ["L4-2 Prediction"]
+    answer: ["L4-2 Observation"]
+    run:
+      program: season_xp.py
+      output: liveops.season_xp
+      answer: season_xp
+      data: *studio
+      timeout: 12m
+      chaos:
+        - {on: checkpointed, action: kill_executors}
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Players see their rank, executors or not.
+      - sli: max_plan_operators
+        op: "<="
+        target: 120
+        unit: operators
+        why: The plans must stay small, as in L4-1.
+    hints:
+      - |
+        Where does each way of cutting the lineage keep its result? What happens to data kept
+        on an executor when the executor's pod is gone, and can Spark recompute it?
+      - |
+        localCheckpoint() stores partitions on executors and forgets the lineage. Read its
+        docstring's warning in the PySpark API reference.
+      - |
+        Cut the lineage into storage that outlives executors: write the running season to an
+        intermediate table and continue from reading it back.
+    review: |
+      A local checkpoint keeps blocks on executors and drops the lineage: fast, and lost with the
+      executor, with no recipe left to recompute it. A reliable checkpoint (a table, or
+      checkpoint() to a durable directory) survives executor loss. Shuffle files live on
+      executors too: losing them costs a recomputation of the stage that wrote them, which
+      lineage makes possible.
+
+  - id: L4-3
+    type: story
+    title: Act 1 story
+    points: 20
+    goal: |
+      Under "L4-3 Story" in NOTES.md, tell one Act 1 fix as an interview answer (situation, task,
+      action, result), with numbers from your own record: record/history.jsonl has the SLIs of
+      every check you ran.
+    answer: ["L4-3 Story"]
+    review: |
+      "Tell me about a performance problem you fixed" is the most common platform interview
+      question. The answers that land have a measured before and after, and say why the fix works.

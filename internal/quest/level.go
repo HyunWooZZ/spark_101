@@ -50,18 +50,35 @@ type Quest struct {
 // Run describes how to execute the learner's program.
 //
 // Kind "report" (the default): quest makes sure the lake holds the dataset
-// Data describes, drops Output, and runs Program (a Python file in the
-// level, a Spark Connect client) once. The referee compares Output with the
-// ledger's Answer and measures the run in Spark's event log by the run's tag.
+// Data describes, drops the output tables, and runs Program (a Python file
+// in the level, a Spark Connect client) once, injecting Chaos at the phases
+// the program marks. The referee compares each output with its ledger and
+// measures the run in Spark's event log by the run's tag.
 type Run struct {
 	Kind    string   `yaml:"kind"`
 	Program string   `yaml:"program"`
 	Data    gen.Spec `yaml:"data"`
-	// Output is the table the program writes, like "finance.daily_revenue".
-	Output string `yaml:"output"`
-	// Answer names the ledger the output must match (see answers.go).
+	// Output is the table the program writes, like "finance.daily_revenue",
+	// and Answer the ledger it must match (see answers.go). Outputs lists
+	// several, for programs that write more than one table.
+	Output  string   `yaml:"output"`
 	Answer  string   `yaml:"answer"`
+	Outputs []Output `yaml:"outputs"`
+	Chaos   []Chaos  `yaml:"chaos"`
 	Timeout Duration `yaml:"timeout"`
+}
+
+type Output struct {
+	Table  string `yaml:"table"`
+	Answer string `yaml:"answer"`
+}
+
+// AllOutputs is Outputs, or the single Output and Answer.
+func (r *Run) AllOutputs() []Output {
+	if len(r.Outputs) > 0 {
+		return r.Outputs
+	}
+	return []Output{{Table: r.Output, Answer: r.Answer}}
 }
 
 // SLO is one objective on one SLI measured by the referee.
