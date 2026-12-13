@@ -1,0 +1,85 @@
+id: L14
+act: 4
+title: The Cache Trap
+book: "Ch. 7 Optimizing and Tuning (caching and persistence)"
+guide: docs/levels/L14-the-cache-trap.md
+notes: NOTES.md
+
+sla: |
+  Finance's nightly job writes two reports from the same paid purchases: finance.daily_revenue
+  and finance.country_revenue, under L1's rules. It must finish exact even when the Spark Connect
+  server restarts between the two reports.
+
+quests:
+  - id: L14-1
+    type: boss
+    title: Server-side state
+    points: 40
+    goal: |
+      reports.py caches the paid purchases in a temp view and writes the two reports from it.
+      It already retries with a new session when the server goes away, and quest restarts the
+      server right after the first report. Make the second report come out exact anyway.
+    predict: ["L14-1 Prediction"]
+    answer: ["L14-1 Observation"]
+    run:
+      program: reports.py
+      outputs:
+        - {table: finance.daily_revenue, answer: daily_revenue}
+        - {table: finance.country_revenue, answer: country_revenue}
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 8m
+      chaos:
+        - {on: first_report, action: kill_server}
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Both reports must be exact.
+    hints:
+      - |
+        Read the error of the failed attempts. Where does a temp view live: in your Python process,
+        or on the server? And a cached DataFrame?
+      - |
+        With Spark Connect, a session's temp views, cached data, and settings are server-side
+        session state. A new session after a restart starts empty. See "Spark Connect overview"
+        in the Spark docs.
+      - |
+        Put everything a session needs (the view, the cache, the settings) in one function, and
+        call it on every new session, including the ones the retry loop creates. Or keep what must
+        survive in a table.
+    review: |
+      A Spark Connect client holds plans, not data. Temp views, cached relations, session
+      settings, and registered UDFs belong to the session on the server, and the session dies
+      with the server (and expires when idle). Code that depends on them must be able to set them
+      up again; a cache is an optimization that must never be needed for correctness.
+
+  - id: L14-2
+    type: quiz
+    title: Act 4 quiz
+    points: 10
+    goal: |
+      Answer the questions under "L14-2 Quiz" in NOTES.md in your own words.
+    answer: ["L14-2 Quiz"]
+    review: |
+      cache() is persist(MEMORY_AND_DISK) for DataFrames: lazy, filled by the first action, kept
+      on executors, and dropped on executor loss (recomputed from lineage) or server loss (gone
+      with the session).
+
+  - id: L14-3
+    type: story
+    title: Act 4 story
+    points: 20
+    goal: |
+      Under "L14-3 Story" in NOTES.md, tell one Act 4 fix as an interview answer (situation, task,
+      action, result), with numbers from record/history.jsonl.
+    answer: ["L14-3 Story"]
+    review: |
+      Platform interviews ask about layout and skew decisions: say what the query pattern was, what
+      you measured, and what the layout or setting traded away.
