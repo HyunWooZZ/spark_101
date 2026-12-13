@@ -2,20 +2,20 @@
 
 > How the game is built: [Design](design.md). How quests are graded: [SLA, SLO, SLI](slo.md).
 
-Each level pairs a chapter of *Learning Spark* (2nd ed.) with what platform teams do today: Spark Connect, Spark 4.x, Spark on Kubernetes, Iceberg. Every Act ends with a 🧠 quiz and a 🎤 story quest, which together cover the interview practice.
+Each level pairs a chapter of *Learning Spark* (2nd ed.) with what platform teams do today: Spark Connect, Spark 4.x, Spark on Kubernetes, Iceberg. Levels are built and verified in groups, one per Act (G1-G6), each as one pull request played on one CI cluster. Every Act ends with a 🧠 quiz and a 🎤 story quest, which together cover the interview practice.
 
 Quest types: 🟢 tutorial · 🔵 mission · 💀 boss fight · 🧠 quiz · 🗺️ exploration · 🎤 story
 
-## Act 1 · Analytics rookie: how Spark runs (planned)
+## Act 1 · Analytics rookie: how Spark runs (group G1, in progress)
 
 You inherit a shared Spark Connect server and a folder of scripts. Finance's daily revenue report is wrong some days and never finishes on others.
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L1 First Query | Ch. 1-3 | Spark Connect (`sc://`, the thin client, sessions), DataFrames, reading Iceberg, driver pod and executor pods on Kubernetes | (none: exact daily revenue with dirty rows; `kubectl` tour of the pods your query created) |
-| L2 The Lazy Report | Ch. 2-3 | Transformations vs actions, jobs, stages, tasks; analysis on the server, so errors surface at the action; round trips for `df.schema` | (none: SLO on the number of jobs; the old script recomputes the same input five times) |
-| L3 The Driver Is Not a Database | Ch. 1, 3 | The driver's role; `collect()` and `toPandas()` over gRPC and Arrow; reattachable execution; idempotent Iceberg writes | The client's connection is cut mid-query, then the Connect server pod is killed: the report must still land exactly once |
-| L4 Lost Executors | Ch. 1, 7 | Executors, tasks, lineage and recomputation, shuffle files, executor decommissioning and shuffle migration on Kubernetes, checkpoints | Executor pods are SIGKILLed mid-shuffle: exact output, bounded stage retries |
+| [L1 First Query](levels/L1-first-query.md) | Ch. 1-3 | Spark Connect (`sc://`, the thin client, sessions), DataFrames, reading and writing Iceberg, driver pod and executor pods on Kubernetes | (none: exact daily revenue from raw, duplicated events) |
+| [L2 The Lazy Report](levels/L2-the-lazy-report.md) | Ch. 2-3, 7 | Transformations vs actions, every action re-runs its plan, caching on a shared server, plans checked late with Connect | (none: two tables from one read, SLO on `input_records`) |
+| [L3 The Driver Is Not a Database](levels/L3-the-driver-is-not-a-database.md) | Ch. 1, 3 | Results flow through the driver (`result_bytes`), aggregating in the cluster, what a server restart loses, retries and idempotent writes | The Connect server is killed right after the write: the job must recover and leave the table exact |
+| [L4 Lost Executors](levels/L4-lost-executors.md) | Ch. 1, 7 | Lineage as safety net and as cost (`max_plan_operators`), local vs reliable checkpoints, what an executor takes with it | Every executor is SIGKILLed right after the loop: a local checkpoint dies with them |
 
 ## Act 2 · Reading the engine: Catalyst, Tungsten, shuffle (planned)
 
