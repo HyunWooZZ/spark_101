@@ -100,6 +100,9 @@ jobs:
       - name: Build quest
         run: make build
 
+      - name: Watch memory
+        run: nohup scripts/ci-watch.sh >/dev/null 2>&1 &
+
       - name: Start cluster
         run: |
           echo "| phase | took |" >>"$GITHUB_STEP_SUMMARY"
@@ -111,6 +114,11 @@ jobs:
 
       - name: Verify ${{ matrix.levels }}
         run: scripts/verify-level.sh ${{ matrix.levels }}
+
+      - name: Memory and pods over time
+        if: always()
+        timeout-minutes: 1
+        run: tail -n 400 .quest/ci-watch.log || true
 
       - name: Cluster state on failure
         if: failure()
