@@ -1,0 +1,110 @@
+id: L1
+act: 1
+title: First Query
+book: "Ch. 1-3 Introduction, Downloading Spark, Structured APIs"
+guide: docs/levels/L1-first-query.md
+notes: NOTES.md
+
+sla: |
+  Finance closes the books from finance.daily_revenue every morning. The
+  promise: one row per UTC day, revenue_cents and purchases exact to the
+  cent. Revenue counts paid purchases only (event_type = 'purchase' with an
+  amount), each event_id once: the pipeline upstream delivers some events
+  twice. Refunds are reported elsewhere and do not reduce revenue.
+
+quests:
+  - id: L1-1
+    type: tutorial
+    title: Hello, Spark Connect
+    points: 10
+    goal: |
+      Your program runs on this machine, but Spark runs in Kubernetes. Finish
+      hello.py so it counts the rows of bronze.events per event_type into
+      scratch.event_counts (event_type, events). Before you run it, predict
+      where the counting happens; while it runs, watch the pods with
+      `kubectl -n spark get pods -w`.
+    predict: ["L1-1 Prediction"]
+    answer: ["L1-1 Observation"]
+    run:
+      program: hello.py
+      output: scratch.event_counts
+      answer: event_counts
+      data: &studio
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Every event type is counted exactly; the table is the answer, not your program's output.
+      - sli: jobs
+        op: ">="
+        target: 1
+        unit: jobs
+        why: The counting ran as Spark jobs on the server, under this run's tag (get your session from studio.session()).
+    hints:
+      - |
+        A DataFrame is a plan, not data. spark.table("bronze.events") reads nothing yet;
+        groupBy(...).count() adds to the plan; writing the result is what makes Spark run it.
+      - |
+        DataFrameWriterV2 writes Iceberg tables: df.writeTo("scratch.event_counts").createOrReplace().
+        See "Writing to Tables" in the PySpark API reference (DataFrame.writeTo).
+      - |
+        Read the table, group by the event type column, count, rename the count column to the name
+        the SLA uses, write it with writeTo(...).createOrReplace().
+    review: |
+      Your program built a plan of unresolved relations and sent it over gRPC. The server, the driver
+      pod, analyzed it, optimized it, and ran it on the executor pods; only "it worked" came back.
+      With Spark Connect, the client never holds the data unless it asks for it (collect, toPandas).
+
+  - id: L1-2
+    type: mission
+    title: Finance's daily revenue
+    points: 30
+    goal: |
+      Finish daily_revenue.py so it writes finance.daily_revenue (day, revenue_cents, purchases)
+      as the SLA describes. bronze.events is raw: read the SLA's rules carefully.
+    predict: ["L1-2 Prediction"]
+    run:
+      program: daily_revenue.py
+      output: finance.daily_revenue
+      answer: daily_revenue
+      data: *studio
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance closes the books from this table. One wrong day is a wrong month.
+    hints:
+      - |
+        Three rules hide in the SLA: which event type counts, which of those count (look at
+        amount_cents), and how many times an event may count. Each is one transformation.
+      - |
+        DataFrame.dropDuplicates(subset), Column.isNotNull(), and functions.to_date() in the PySpark
+        API reference. Which comes first: the filter or the deduplication? Does it matter here?
+      - |
+        filter (type, amount) -> drop duplicate event ids -> group by the event's UTC date ->
+        sum the amount and count the rows -> write with writeTo(...).createOrReplace().
+    review: |
+      Upstream pipelines deliver at least once, so analytics deduplicates by a stable ID before it
+      counts. count("*") counts rows, count(col) counts non-null values, and sum ignores nulls: the
+      failed payments change purchases but not revenue, which is why both columns are graded.
+
+  - id: L1-3
+    type: quiz
+    title: Where did it run?
+    points: 10
+    goal: |
+      Answer the questions under "L1-3 Quiz" in NOTES.md in your own words.
+    answer: ["L1-3 Quiz"]
+    review: |
+      The driver (here, the Spark Connect server's pod) plans and schedules; executors run tasks on
+      partitions; the client only builds plans and receives results. Transformations are lazy and
+      actions run jobs. collect() brings every row through the driver to the client, which is why a
+      report writes a table instead.

@@ -1,0 +1,260 @@
+package quest
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"spark101/internal/eventlog"
+	"spark101/internal/gen"
+	"spark101/internal/lake"
+	"spark101/internal/referee"
+)
+
+// Runner runs quests against the lab.
+type Runner struct {
+	Root string
+	Out  io.Writer
+}
+
+func (r *Runner) printf(format string, a ...any) { fmt.Fprintf(r.Out, format, a...) }
+
+// Check runs q and grades it. prepared is true when quest only asked the
+// learner for something first (a prediction) and ran nothing.
+func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepared bool, sli map[string]float64, err error) {
+	missing, err := missingSections(l.NotesPath(), q.Predict)
+	if err != nil {
+		return false, false, nil, err
+	}
+	if len(missing) > 0 {
+		r.printf("📝 Before running, write your prediction in %s under: %s\n",
+			rel(r.Root, l.NotesPath()), strings.Join(missing, ", "))
+		r.printf("   A prediction you check against the result is how this sticks.\n")
+		return false, true, nil, nil
+	}
+	if q.Run == nil {
+		sli = map[string]float64{"completed": 1}
+	} else {
+		switch q.Run.Kind {
+		case "", "report":
+			sli, err = r.report(ctx, l, q)
+		default:
+			err = fmt.Errorf("%s: unknown run kind %q", q.ID, q.Run.Kind)
+		}
+		if err != nil {
+			return false, false, nil, err
+		}
+	}
+	missing, err = missingSections(l.NotesPath(), q.Answer)
+	if err != nil {
+		return false, false, nil, err
+	}
+	sli["notes_missing"] = float64(len(missing))
+	passed = r.grade(q, sli)
+	if len(missing) > 0 {
+		r.printf("\n📝 Still to write in %s: %s\n", rel(r.Root, l.NotesPath()), strings.Join(missing, ", "))
+	}
+	return passed, false, sli, nil
+}
+
+// report runs a report quest: data, the learner's program, the referee.
+func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]float64, error) {
+	run := q.Run
+	ans, err := findAnswer(run.Answer)
+	if err != nil {
+		return nil, err
+	}
+	cat, err := lake.Open(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the lake's catalog: %w (is the lab up? `quest doctor`)", err)
+	}
+
+	add, want := ans.start()
+	start := time.Now()
+	r.printf("🗂️  Checking %s (%d days, %d events a day)...\n", gen.EventsTable, run.Data.Days, run.Data.EventsPerDay)
+	wrote, err := gen.Ensure(ctx, cat, run.Data, add)
+	if err != nil {
+		return nil, err
+	}
+	if wrote {
+		r.printf("   wrote it in %s (written once; later checks reuse it)\n", time.Since(start).Round(time.Second))
+	}
+	if err := lake.Drop(ctx, cat, run.Output); err != nil {
+		return nil, fmt.Errorf("dropping %s before the run: %w", run.Output, err)
+	}
+
+	tag := strings.ReplaceAll(strings.ToLower(q.ID), "-", "_") + fmt.Sprintf("_%d", time.Now().UnixNano())
+	r.printf("▶️  Running %s (Spark Connect tag %s)\n", rel(r.Root, filepath.Join(l.dir, run.Program)), tag)
+	ok := r.program(ctx, l, run, tag)
+
+	sli := map[string]float64{"completed": 0}
+	if ok {
+		sli["completed"] = 1
+	}
+	at, err := lake.Scan(ctx, cat, run.Output, append(append([]string{}, ans.keys...), ans.values...)...)
+	switch {
+	case errors.Is(err, lake.ErrNoTable):
+		r.printf("\n❌ %s does not exist: the program must create it.\n", run.Output)
+		sli["wrong_rows"] = float64(len(want()))
+	case err != nil:
+		r.printf("\n❌ Reading %s: %v\n", run.Output, err)
+		sli["wrong_rows"] = float64(len(want()))
+	default:
+		d, err := referee.Compare(at, ans.keys, ans.values, want())
+		at.Release()
+		if err != nil {
+			r.printf("\n❌ %s: %v\n", run.Output, err)
+			sli["wrong_rows"] = float64(len(want()))
+			break
+		}
+		sli["wrong_rows"] = float64(d.Rows())
+		if d.Rows() > 0 {
+			r.printf("\n🔎 %s differs from the ledger: %d missing, %d extra, %d wrong rows. For example:\n",
+				run.Output, d.Missing, d.Extra, d.Wrong)
+			for _, e := range d.Examples {
+				r.printf("   - %s\n", e)
+			}
+		}
+	}
+
+	er, err := r.eventLog(ctx, tag)
+	if err != nil {
+		r.printf("\n⚠️  Reading the event log: %v\n", err)
+	} else {
+		if len(er.Jobs) == 0 && ok {
+			r.printf("\n⚠️  No Spark jobs carry this run's tag. Did the program get its session from studio.session()?\n")
+		}
+		for k, v := range er.SLIs() {
+			sli[k] = v
+		}
+	}
+	return sli, nil
+}
+
+// program runs the learner's Python program as a Spark Connect client and
+// streams its output, indented. It reports whether the program exited 0.
+func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag string) bool {
+	timeout := run.Timeout.Duration
+	if timeout == 0 {
+		timeout = 5 * time.Minute
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "uv", "run", "--quiet", "--project", r.Root,
+		"python", filepath.Join(l.dir, run.Program))
+	cmd.Dir = l.dir
+	cmd.Env = append(os.Environ(),
+		"SPARK_REMOTE=sc://"+ConnectAddr,
+		"QUEST_TAG="+tag,
+		"PYTHONPATH="+filepath.Join(r.Root, "python"),
+		"PYTHONUNBUFFERED=1",
+	)
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+	done := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64<<10), 1<<20)
+		for sc.Scan() {
+			r.printf("   │ %s\n", sc.Text())
+		}
+		close(done)
+	}()
+	err := cmd.Run()
+	pw.Close()
+	<-done
+	switch {
+	case cctx.Err() == context.DeadlineExceeded:
+		r.printf("   ⏱️  stopped after %s\n", timeout)
+		return false
+	case err != nil:
+		r.printf("   ✗ %v\n", err)
+		return false
+	}
+	return true
+}
+
+// eventLog reads the run's jobs from Spark's event logs. The server writes
+// them as events arrive, but a job's end can land a moment after the
+// client returns, so it waits up to 15 seconds for every job to end.
+func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error) {
+	dir := filepath.Join(r.Root, ".quest", "spark-events")
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		run, err := eventlog.Read(dir, tag)
+		if err != nil {
+			return nil, err
+		}
+		ended := true
+		for _, j := range run.Jobs {
+			ended = ended && j.Ended
+		}
+		if ended || time.Now().After(deadline) {
+			return run, nil
+		}
+		select {
+		case <-ctx.Done():
+			return run, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// grade prints the SLO table and reports whether every SLO is met.
+func (r *Runner) grade(q *Quest, sli map[string]float64) bool {
+	slos := append([]SLO{{SLI: "completed", Op: ">=", Target: 1}}, q.SLOs...)
+	if len(q.Answer) > 0 {
+		slos = append(slos, SLO{SLI: "notes_missing", Op: "<=", Target: 0, Unit: "sections"})
+	}
+	r.printf("\n   %-22s %14s  %-16s %s\n", "SLI", "measured", "SLO", "result")
+	passed := true
+	for _, s := range slos {
+		v, ok := sli[s.SLI]
+		mark := "✅"
+		if !ok || !s.Met(v) {
+			mark, passed = "❌", false
+		}
+		measured := "—"
+		if ok {
+			measured = format(v, s.Unit)
+		}
+		r.printf("   %-22s %14s  %-16s %s\n", s.SLI, measured, s.Op+" "+format(s.Target, s.Unit), mark)
+	}
+	return passed
+}
+
+func format(v float64, unit string) string {
+	switch unit {
+	case "bytes":
+		switch {
+		case v >= 1<<30:
+			return fmt.Sprintf("%.1f GiB", v/(1<<30))
+		case v >= 1<<20:
+			return fmt.Sprintf("%.1f MiB", v/(1<<20))
+		case v >= 1<<10:
+			return fmt.Sprintf("%.1f KiB", v/(1<<10))
+		}
+		return fmt.Sprintf("%.0f B", v)
+	case "x":
+		return fmt.Sprintf("%.1fx", v)
+	}
+	s := fmt.Sprintf("%g", v)
+	if unit != "" {
+		s += " " + unit
+	}
+	return s
+}
+
+func rel(root, p string) string {
+	if r, err := filepath.Rel(root, p); err == nil {
+		return r
+	}
+	return p
+}

@@ -30,6 +30,7 @@ type Job struct {
 	ID          int64
 	ExecutionID int64 // -1 when the job is not part of a SQL execution
 	StageIDs    []int64
+	Ended       bool
 	Succeeded   bool
 }
 
@@ -236,8 +237,9 @@ func (p *parser) event(e *event) {
 		}
 
 	case e.Event == "SparkListenerJobEnd" && e.JobID != nil:
-		if i, ok := p.jobs[*e.JobID]; ok && e.JobResult != nil {
-			p.run.Jobs[i].Succeeded = e.JobResult.Result == "JobSucceeded"
+		if i, ok := p.jobs[*e.JobID]; ok {
+			p.run.Jobs[i].Ended = true
+			p.run.Jobs[i].Succeeded = e.JobResult != nil && e.JobResult.Result == "JobSucceeded"
 		}
 
 	case e.Event == "SparkListenerStageSubmitted" && e.StageInfo != nil:

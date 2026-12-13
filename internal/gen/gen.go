@@ -122,7 +122,7 @@ func (s Spec) event(r *rand.Rand, date time.Time, d, i int) Event {
 	e := Event{
 		EventID:   fmt.Sprintf("e%03d-%07d", d, i),
 		PlayerID:  fmt.Sprintf("p%07d", player),
-		EventTime: date.Add(time.Duration(r.Int64N(int64(24 * time.Hour / time.Microsecond))) * time.Microsecond),
+		EventTime: date.Add(time.Duration(r.Int64N(int64(24*time.Hour/time.Microsecond))) * time.Microsecond),
 		Country:   countries[player%len(countries)],
 	}
 	switch x := r.Float64(); {

@@ -37,6 +37,8 @@ spec:
 
     # Many sessions share this server (L16): fair scheduling between jobs.
     spark.scheduler.mode: FAIR
+    # Days are UTC days in every report; a session may still change it.
+    spark.sql.session.timeZone: UTC
 
     # The referee reads event logs from the k3d node's directory, which is
     # this machine's .quest/spark-events (scripts/cluster.sh mounts it).

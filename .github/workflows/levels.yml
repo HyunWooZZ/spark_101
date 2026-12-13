@@ -1,0 +1,104 @@
+# Plays levels with known code variants to prove each one is fair: the
+# starter fails, wrong variants fail, the reference solution passes
+# (scripts/verify-level.sh, expectations in the solutions branch).
+#
+# Keeping CI cheap (docs/design.md, "CI cost"):
+#   - the static job (seconds) gates the cluster job, and unit tests run in
+#     it, so nothing waits on a separate test job;
+#   - only the levels a change can affect are played (scripts/ci-plan.sh);
+#   - all of them share one cluster and one Spark Connect server, and the
+#     generated data is written once per spec and reused by every variant.
+name: levels
+
+on:
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "mkdocs.yml"
+  workflow_dispatch:
+    inputs:
+      levels:
+        description: "Level directories to play (space-separated); empty plays all"
+        required: false
+
+concurrency:
+  group: levels-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      levels: ${{ steps.plan.outputs.levels }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Go
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+      - name: Python
+        run: python3 -m py_compile python/studio/*.py levels/*/*.py smoke/*.py
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh
+      - name: Levels load
+        run: go run ./cmd/quest status >/dev/null
+      - name: Pick levels
+        id: plan
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            levels="${{ github.event.inputs.levels }}"
+            [[ -n "$levels" ]] || levels=$(scripts/ci-plan.sh --all)
+          else
+            levels=$(scripts/ci-plan.sh "origin/${{ github.base_ref }}")
+          fi
+          echo "levels=$levels" >>"$GITHUB_OUTPUT"
+          echo "Levels to play: ${levels:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: static
+    if: needs.static.outputs.levels != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch reference solutions
+        run: |
+          git fetch --depth=1 origin solutions
+          git archive FETCH_HEAD solutions | tar -x
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.15"
+          enable-cache: true
+
+      - name: Build quest
+        run: make build
+
+      - name: Start cluster
+        run: |
+          echo "| phase | took |" >>"$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >>"$GITHUB_STEP_SUMMARY"
+          make up
+
+      - name: quest doctor
+        run: bin/quest doctor
+
+      - name: Verify ${{ needs.static.outputs.levels }}
+        run: scripts/verify-level.sh ${{ needs.static.outputs.levels }}
+
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n spark get sparkapp,pods -o wide || true
+          kubectl -n spark get events --sort-by=.lastTimestamp | tail -40 || true
+          kubectl -n spark logs -l quest-role=connect-server --tail=200 || true
