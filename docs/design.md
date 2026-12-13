@@ -273,3 +273,8 @@ Lab confirmed in CI on 2026-12-13 (run 49092087969): `make up` takes about 1.5 m
 - Apache Spark Kubernetes Operator: <https://github.com/apache/spark-kubernetes-operator/releases>
 - Kubeflow Spark Operator: <https://github.com/kubeflow/spark-operator/releases>, <https://spark.kubeflow.org/en/latest/reference/api-docs.html>
 - Spark Connect overview: <https://spark.apache.org/docs/latest/spark-connect-overview.html>
+
+### Third-party images come from the project's registry in CI
+
+Every image the lab pulls (PostgreSQL, RustFS, Lakekeeper, the operator, busybox, and the Spark image's bases) is mirrored to `ghcr.io/hyunwoozz/mirror/` by `scripts/mirror-images.sh`, which copies only what is missing. In CI, k3s rewrites Docker Hub and Quay pulls to the mirror (registries.yaml, `scripts/cluster.sh`), so parallel jobs never meet Docker Hub's anonymous rate limit, which failed a run on 2026-12-13. Manifests keep the images' own names, so Codespaces pull them as before, through Google's public Docker Hub mirror.
+

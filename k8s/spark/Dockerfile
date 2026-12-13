@@ -11,7 +11,11 @@
 # The executors' Python is the image's (Ubuntu 22.04's 3.10). A Python UDF is
 # pickled by the client and run by the executors, so learner programs use the
 # same minor version (.python-version).
-FROM curlimages/curl:8.24.0 AS jars
+#
+# BASE is a registry prefix for the base images: CI builds from the
+# project's mirror (scripts/mirror-images.sh), ending in a slash.
+ARG BASE=
+FROM ${BASE}curlimages/curl:8.24.0 AS jars
 # curl runs as an unprivileged user that cannot write to a new WORKDIR.
 USER root
 WORKDIR /jars
@@ -19,7 +23,7 @@ RUN curl -sSfLO https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-
  && curl -sSfLO https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar \
  && curl -sSfLO https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.14/postgresql-42.7.14.jar
 
-FROM apache/spark:4.1.4
+FROM ${BASE}apache/spark:4.1.4
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-pip \
