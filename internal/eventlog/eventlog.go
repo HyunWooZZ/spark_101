@@ -49,6 +49,7 @@ type Task struct {
 	ShuffleWriteBytes int64
 	MemorySpilled     int64
 	DiskSpilled       int64
+	ResultBytes       int64
 }
 
 // Read parses every event log under dir (rolling logs are directories of
@@ -151,6 +152,7 @@ type event struct {
 		Failed     bool  `json:"Failed"`
 	} `json:"Task Info"`
 	TaskMetrics *struct {
+		ResultSize    int64 `json:"Result Size"`
 		MemorySpilled int64 `json:"Memory Bytes Spilled"`
 		DiskSpilled   int64 `json:"Disk Bytes Spilled"`
 		ShuffleRead   struct {
@@ -260,6 +262,7 @@ func (p *parser) event(e *event) {
 			t.ShuffleWriteBytes = m.ShuffleWrite.Bytes
 			t.MemorySpilled = m.MemorySpilled
 			t.DiskSpilled = m.DiskSpilled
+			t.ResultBytes = m.ResultSize
 		}
 		st := p.stage(*e.StageID, e.StageAttempt)
 		st.Tasks = append(st.Tasks, t)
@@ -300,6 +303,8 @@ func (r *Run) SLIs() map[string]float64 {
 		"spill_bytes":         0,
 		"skew_ratio":          0,
 		"exchanges":           0,
+		"result_bytes":        0,
+		"max_plan_operators":  0,
 	}
 	for _, st := range r.Stages {
 		if st.Attempt > 0 {
@@ -316,6 +321,7 @@ func (r *Run) SLIs() map[string]float64 {
 			m["input_bytes"] += float64(t.InputBytes)
 			m["input_records"] += float64(t.InputRecords)
 			m["spill_bytes"] += float64(t.MemorySpilled + t.DiskSpilled)
+			m["result_bytes"] += float64(t.ResultBytes)
 			durations = append(durations, t.DurationMs)
 		}
 		if ratio := skew(durations); ratio > m["skew_ratio"] {
@@ -324,6 +330,9 @@ func (r *Run) SLIs() map[string]float64 {
 	}
 	for _, plan := range r.Plans {
 		m["exchanges"] += float64(Count(plan, "Exchange"))
+		if n := float64(Operators(plan)); n > m["max_plan_operators"] {
+			m["max_plan_operators"] = n
+		}
 	}
 	return m
 }
@@ -346,6 +355,21 @@ func Count(plan, op string) int {
 	n := 0
 	for _, line := range strings.Split(treePart(plan), "\n") {
 		if operator(line) == op {
+			n++
+		}
+	}
+	return n
+}
+
+// Operators counts the operators of the plan that ran. Query stage
+// wrappers that adaptive execution adds are not operators of the query.
+func Operators(plan string) int {
+	n := 0
+	for _, line := range strings.Split(treePart(plan), "\n") {
+		switch op := operator(line); {
+		case op == "", strings.HasPrefix(op, "=="), strings.HasSuffix(op, "QueryStage"),
+			op == "AdaptiveSparkPlan", op == "AQEShuffleRead":
+		default:
 			n++
 		}
 	}

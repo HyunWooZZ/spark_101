@@ -85,3 +85,20 @@ func TestCountReadsTheFinalPlan(t *testing.T) {
 		}
 	}
 }
+
+func TestOperatorsSkipsStageWrappers(t *testing.T) {
+	// BroadcastHashJoin, HashAggregate, Exchange, BatchScan, BroadcastExchange, Exchange, BatchScan.
+	if got := Operators(adaptive); got != 7 {
+		t.Errorf("Operators = %d, want 7", got)
+	}
+}
+
+func TestResultBytes(t *testing.T) {
+	run, err := Read("testdata/smoke", "smoke")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.SLIs()["result_bytes"] <= 0 {
+		t.Error("tasks send results to the driver, but result_bytes is 0")
+	}
+}

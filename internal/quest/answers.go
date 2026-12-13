@@ -54,6 +54,73 @@ var answers = map[string]answer{
 			}
 		},
 	},
+	// Paid revenue per country (the purchase's country), each event once.
+	"country_revenue": {
+		keys:   []string{"country"},
+		values: []string{"revenue_cents", "purchases"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			if !gen.Paid(e) {
+				return "", nil, false
+			}
+			return e.Country, []int64{*e.AmountCents, 1}, true
+		}, 2),
+	},
+	// Live ops' player stats: paid purchases, cents spent, finished matches.
+	"player_stats": {
+		keys:   []string{"player_id"},
+		values: []string{"purchases", "spent_cents", "matches"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			switch {
+			case gen.Paid(e):
+				return e.PlayerID, []int64{1, *e.AmountCents, 0}, true
+			case e.EventType == gen.MatchEnd:
+				return e.PlayerID, []int64{0, 0, 1}, true
+			}
+			return "", nil, false
+		}, 3),
+	},
+	// The season leaderboard (gen.SeasonXP): XP that decays every day.
+	"season_xp": {
+		keys:   []string{"player_id"},
+		values: []string{"xp"},
+		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
+			s := gen.NewSeasonXP()
+			return s.Add, func() referee.Want {
+				w := referee.Want{}
+				for p, xp := range s.XP {
+					w[p] = []int64{xp}
+				}
+				return w
+			}
+		},
+	},
+}
+
+// grouped builds an answer that sums values by key over each event_id's
+// first occurrence; f returns an event's key and values, and whether it
+// counts at all.
+func grouped(f func(gen.Event) (string, []int64, bool), n int) func() (func(time.Time, []gen.Event), func() referee.Want) {
+	return func() (func(time.Time, []gen.Event), func() referee.Want) {
+		once := gen.NewOnce()
+		sums := map[string][]int64{}
+		add := func(_ time.Time, events []gen.Event) {
+			for _, e := range events {
+				key, v, ok := f(e)
+				if !ok || !once.First(e) {
+					continue
+				}
+				s, found := sums[key]
+				if !found {
+					s = make([]int64, n)
+					sums[key] = s
+				}
+				for i := range v {
+					s[i] += v[i]
+				}
+			}
+		}
+		return add, func() referee.Want { return referee.Want(sums) }
+	}
 }
 
 func findAnswer(name string) (answer, error) {
