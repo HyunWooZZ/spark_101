@@ -80,6 +80,15 @@ jobs:
           scripts/lab-smoke.sh
           echo "| smoke test | $((SECONDS - start))s |" >>"$GITHUB_STEP_SUMMARY"
 
+      # Real event logs are the referee's test data (internal/eventlog/testdata).
+      - name: Keep the event logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spark-events
+          path: .quest/spark-events
+          retention-days: 7
+
       - name: Cluster state on failure
         if: failure()
         run: |

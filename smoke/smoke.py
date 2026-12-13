@@ -44,6 +44,15 @@ def main(mode: str) -> None:
         sys.exit(f"{TABLE}: got (rows, total, players) = {got}, want {want}")
     print(f"✅ {TABLE}: {got[0]} rows, total {got[1]}, {got[2]} players")
 
+    # A shuffle and a join, so the event log (the referee's test data) has
+    # exchanges, a join operator, and shuffle metrics.
+    events = spark.table(TABLE)
+    per_player = events.groupBy("player_id").agg(F.sum("amount").alias("spent"))
+    top = per_player.join(events.select("player_id").distinct(), "player_id").orderBy(F.desc("spent")).first()
+    if top["player_id"] != 49:
+        sys.exit(f"top spender: got player {top['player_id']}, want 49")
+    print(f"✅ shuffle and join: top spender is player {top['player_id']}")
+
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "write")
