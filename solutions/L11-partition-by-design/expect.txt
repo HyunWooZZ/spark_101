@@ -1,0 +1,6 @@
+# L11 · Partition by Design
+starter L11-1 fail
+starter L11-2 pass
+reference L11-1 pass
+# Sorting each day by player: every day file still spans every player, so nothing is skipped.
+sorted-days L11-1 fail

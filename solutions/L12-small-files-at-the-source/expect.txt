@@ -1,0 +1,6 @@
+# L12 · Small Files at the Source
+starter L12-1 fail
+starter L12-2 pass
+reference L12-1 pass
+# Fewer tasks, still every task in every day: 8 x 30 files.
+coalesce-8 L12-1 fail

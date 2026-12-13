@@ -1,0 +1,7 @@
+# L14 · The Cache Trap
+starter L14-1 fail
+starter L14-2 pass
+starter L14-3 pass
+reference L14-1 pass
+# A global temp view belongs to the server application: it dies with it too.
+global-temp-view L14-1 fail

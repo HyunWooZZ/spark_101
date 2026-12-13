@@ -1,0 +1,8 @@
+# L13 · The Whale Returns
+starter L13-1 fail
+starter L13-2 pass
+reference L13-1 pass
+# All of the whale's rows hash to one partition, however many there are.
+more-partitions L13-1 fail
+# Breaks the platform rule: a hint broadcasts even with the threshold at -1.
+broadcast-hint L13-1 fail
