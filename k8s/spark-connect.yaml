@@ -45,6 +45,9 @@ spec:
     spark.eventLog.dir: file:///var/spark-events
     spark.eventLog.rolling.enabled: "true"
     spark.eventLog.rolling.maxFileSize: 32m
+    # Plain JSON lines, not Spark 4's default zstd: learners read event logs
+    # in tutorials, and the referee parses them without a decompressor.
+    spark.eventLog.compress: "false"
 
     # The Iceberg catalog "lake": Lakekeeper (REST) with files in RustFS.
     spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
