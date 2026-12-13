@@ -50,7 +50,7 @@ explorer_session = state["spark"]
 def explore():
     explorer_session.addTag("exploration")
     try:
-        print("exploration:", explorer_session.range(10**12).select(F.sum(F.col("id") % 7)).collect()[0][0])
+        print("exploration:", explorer_session.range(0, 10**12, 1, 10_000).select(F.sum(F.col("id") % 7)).collect()[0][0])
     except Exception as e:  # noqa: BLE001
         print(f"exploration stopped: {type(e).__name__}")
 
