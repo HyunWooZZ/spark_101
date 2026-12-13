@@ -1,0 +1,74 @@
+id: L18
+act: 5
+title: Streaming the Season
+book: "Ch. 8 Structured Streaming"
+guide: docs/levels/L18-streaming-the-season.md
+notes: NOTES.md
+
+sla: |
+  Finance wants paid purchases as they land, not nightly: finance.paid_events (event_id, day,
+  amount_cents), one row per paid purchase (L1's rules), kept by a streaming query that reads
+  bronze.events as Iceberg commits arrive. The query runs on the shared Connect server, and the
+  server restarts now and then: every purchase exactly once, restart or not.
+
+quests:
+  - id: L18-1
+    type: boss
+    title: Exactly once, across a restart
+    points: 40
+    goal: |
+      stream.py streams the paid purchases into finance.paid_events and restarts the query after
+      the server comes back. quest restarts the server once the first micro-batches are in. The
+      table must end up with every purchase exactly once.
+    predict: ["L18-1 Prediction"]
+    answer: ["L18-1 Observation"]
+    run:
+      program: stream.py
+      output: finance.paid_events
+      answer: paid_events
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 10m
+      chaos:
+        - {on: streaming, action: kill_server}
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: A purchase counted twice is revenue that never happened.
+    hints:
+      - |
+        After the restart, how does the new query know which commits of bronze.events the old one
+        already processed? Where does a streaming query keep that, and where does this one?
+      - |
+        A streaming query records its progress in its checkpoint location: offsets before a batch,
+        commits after it. /tmp in the server's pod dies with the pod. studio.checkpoint(name)
+        gives you a location that survives it.
+      - |
+        A durable checkpoint makes Spark replay the batch that was running at the crash. Make the
+        sink idempotent too: in foreachBatch, MERGE INTO finance.paid_events on event_id instead of
+        appending.
+    review: |
+      Exactly-once in Structured Streaming = a replayable source (Iceberg snapshots, Kafka
+      offsets) + progress in a durable checkpoint (offsets written before a batch, commits after)
+      + an idempotent sink. A batch interrupted between its write and its commit is replayed with
+      the same data, so the sink must make the second write a no-op: MERGE on a key, or a sink
+      that records batch IDs (Iceberg's own streaming sink does).
+
+  - id: L18-2
+    type: quiz
+    title: Streaming state
+    points: 10
+    goal: |
+      Answer the questions under "L18-2 Quiz" in NOTES.md in your own words.
+    answer: ["L18-2 Quiz"]
+    review: |
+      Stateful operators (aggregations, deduplication, joins, transformWithState) keep state in a
+      state store that is checkpointed with the offsets; watermarks bound how long that state
+      waits for late data.

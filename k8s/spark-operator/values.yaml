@@ -19,4 +19,6 @@ workloadResources:
     # scripts/cluster.sh creates the namespace before applying the chart.
     create: false
     overrideWatchedNamespaces: true
-    data: [spark]
+    # team-finance: Act 5's tenant namespace, where learners submit their own
+    # SparkApplications under a ResourceQuota (k8s/team-finance.yaml).
+    data: [spark, team-finance]

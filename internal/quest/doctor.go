@@ -22,6 +22,7 @@ const (
 	Namespace     = "spark"
 	ClusterName   = "spark-quest"
 	ConnectAddr   = "localhost:30152"
+	UIAddr        = "localhost:30140"
 	LakekeeperURL = "http://localhost:30181"
 )
 

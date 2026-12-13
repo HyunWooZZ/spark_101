@@ -64,6 +64,9 @@ up() {
   build_pid=$!
 
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  # Act 5's tenant namespace, before the operator: its chart renders a
+  # service account there.
+  kubectl_apply -f "$ROOT/k8s/team-finance.yaml" >/dev/null
   # Applied together so their images pull in parallel; waited for in order.
   kubectl_apply --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
   kubectl_apply -f "$ROOT/k8s/postgres.yaml" -f "$ROOT/k8s/rustfs.yaml" >/dev/null

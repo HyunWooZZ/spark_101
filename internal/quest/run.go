@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +46,7 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 		sli = map[string]float64{"completed": 1}
 	} else {
 		switch q.Run.Kind {
-		case "", "report":
+		case "", "report", "sparkapp":
 			sli, err = r.report(ctx, l, q)
 		default:
 			err = fmt.Errorf("%s: unknown run kind %q", q.ID, q.Run.Kind)
@@ -116,8 +117,13 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 	}
 	wctx, stopWatch := context.WithCancel(ctx)
 	go ph.watch(wctx)
-	r.printf("▶️  Running %s (Spark Connect tag %s)\n", rel(r.Root, filepath.Join(l.dir, run.Program)), tag)
-	ok := r.program(ctx, l, run, tag, ph.dir)
+	var ok bool
+	if run.Kind == "sparkapp" {
+		ok = r.app(ctx, l, run, tag)
+	} else {
+		r.printf("▶️  Running %s (Spark Connect tag %s)\n", rel(r.Root, filepath.Join(l.dir, run.Program)), tag)
+		ok = r.program(ctx, l, run, tag, ph.dir)
+	}
 	stopWatch()
 	if err := ph.error(); err != nil {
 		return nil, err
@@ -133,11 +139,14 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 			r.printf("\n❌ The program never reached a phase where quest injects a failure. Keep the studio.phase(...) calls of the starter code.\n")
 		}
 	}
-	sli["output_files"] = 0
+	sli["output_files"], sli["output_snapshots"] = 0, 0
 	for _, g := range gs {
 		sli["wrong_rows"] += r.compare(ctx, cat, g.Table, g.ans, g.want())
 		if n, err := lake.Files(ctx, cat, g.Table); err == nil {
 			sli["output_files"] += float64(n)
+		}
+		if n, err := lake.Snapshots(ctx, cat, g.Table); err == nil {
+			sli["output_snapshots"] += float64(n)
 		}
 	}
 
@@ -150,6 +159,9 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		}
 		for k, v := range er.SLIs() {
 			sli[k] = v
+		}
+		if run.Kind != "sparkapp" {
+			r.cancelLeftovers(ctx, er)
 		}
 	}
 	return sli, nil
@@ -250,6 +262,30 @@ func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error
 			return run, ctx.Err()
 		case <-time.After(time.Second):
 		}
+	}
+}
+
+// cancelLeftovers cancels the jobs a program left running on the shared
+// server (graded as jobs_unfinished first), through the Spark UI, so they
+// do not slow down the next run.
+func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
+	n := 0
+	for _, j := range er.Jobs {
+		if j.Ended {
+			continue
+		}
+		url := fmt.Sprintf("http://%s/jobs/job/kill/?id=%d", UIAddr, j.ID)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+		if err != nil {
+			continue
+		}
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			resp.Body.Close()
+			n++
+		}
+	}
+	if n > 0 {
+		r.printf("\n🧹 Your program left %d jobs running on the shared server; quest cancelled them.\n", n)
 	}
 }
 

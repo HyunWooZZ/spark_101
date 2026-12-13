@@ -115,8 +115,9 @@ Execution SLIs. All are counts, never seconds, so a slow runner grades the same 
 | `skew_ratio` | per stage that reads a shuffle with 4 or more tasks: the most shuffle records one task read over the median; the run's worst stage |
 | `result_bytes` | task result sizes (what reaches the driver, and through it the client) |
 | `exchanges`, `sort_merge_joins`, `broadcast_joins`, `python_udfs`, `max_plan_operators` | the final physical plan (the last `SparkListenerSQLAdaptiveExecutionUpdate`, or the start event's plan) |
-| `output_files` | data files in the output tables' current snapshots, from the catalog |
-| `oom_killed`, `executor_minutes` (planned, Act 4-5) | Kubernetes pod status and lifetimes (the cost SLI) |
+| `output_files`, `output_snapshots` | data files in the output tables' current snapshots, and snapshots their metadata tracks, from the catalog |
+| `jobs_unfinished` | tagged jobs with no end event (left running on the shared server; quest cancels them after grading) |
+| `executors_released` | executor removals before the application's last tagged job (dynamic allocation giving them back) |
 
 Scores: quest points minus 5 per hint (with a floor), best score kept. Same as Kafka Quest.
 

@@ -1,0 +1,17 @@
+# Finance's nightly batch. quest renames it, points it at nightly.py, and
+# adds what the platform gives every team. The namespace's ResourceQuota
+# allows 3 GiB of memory and 4 pods.
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata:
+  name: nightly
+spec:
+  sparkConf:
+    # TODO: "Executors with room to spare." Does this fit in 3 GiB?
+    spark.driver.memory: "1g"
+    spark.driver.cores: "1"
+    spark.kubernetes.driver.request.cores: "250m"
+    spark.executor.instances: "2"
+    spark.executor.memory: "2g"
+    spark.executor.cores: "1"
+    spark.kubernetes.executor.request.cores: "250m"

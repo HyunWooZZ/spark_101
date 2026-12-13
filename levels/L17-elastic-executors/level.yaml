@@ -1,0 +1,81 @@
+id: L17
+act: 5
+title: Elastic Executors
+book: "Ch. 7 Optimizing and Tuning (dynamic resource allocation)"
+guide: docs/levels/L17-elastic-executors.md
+notes: NOTES.md
+
+sla: |
+  Live ops' backfill runs as its own application in team-finance. It computes
+  liveops.player_activity (L5's rules), waits for the payments export (a minute, in the lab),
+  then writes finance.daily_revenue (L1's rules). The platform bills executor time: executors
+  that sit idle while the job waits are money spent on nothing.
+
+quests:
+  - id: L17-1
+    type: mission
+    title: Give them back
+    points: 30
+    goal: |
+      backfill-app.yaml holds two executors for the whole run, including the minute the job
+      only waits. Let the application give executors back while it waits and ask again when
+      it has work.
+    predict: ["L17-1 Prediction"]
+    answer: ["L17-1 Observation"]
+    run:
+      kind: sparkapp
+      manifest: backfill-app.yaml
+      program: backfill.py
+      outputs:
+        - {table: liveops.player_activity, answer: player_activity}
+        - {table: finance.daily_revenue, answer: daily_revenue}
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 8m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Both tables must be exact.
+      - sli: executors_released
+        op: ">="
+        target: 1
+        unit: executors
+        why: |
+          An executor the job does not use for a minute should go back to the cluster, where
+          another team's job can use it, or the autoscaler can remove the node.
+    hints:
+      - |
+        Search the configuration docs for spark.dynamicAllocation. What must be true for Spark to
+        remove an executor without losing the shuffle files other stages may still read?
+      - |
+        On Kubernetes there is no external shuffle service by default: Spark tracks which
+        executors hold shuffle data (spark.dynamicAllocation.shuffleTracking.enabled) and keeps
+        them, by default forever (shuffleTracking.timeout).
+      - |
+        Enable dynamic allocation with shuffle tracking, minExecutors 0, maxExecutors 2, an
+        executorIdleTimeout and a shuffleTracking.timeout of about 15 seconds.
+    review: |
+      Dynamic allocation adds executors when tasks queue up (schedulerBacklogTimeout) and removes
+      them after executorIdleTimeout. An executor holding shuffle files is kept so later stages can
+      read them; shuffle tracking (Kubernetes) or an external shuffle service (YARN) decide when it
+      is safe to let go. Decommissioning (spark.decommission.enabled) migrates shuffle and cached
+      blocks off an executor before it leaves.
+
+  - id: L17-2
+    type: quiz
+    title: Elasticity
+    points: 10
+    goal: |
+      Answer the questions under "L17-2 Quiz" in NOTES.md in your own words.
+    answer: ["L17-2 Quiz"]
+    review: |
+      Elasticity has two layers on Kubernetes: Spark asks for and releases executor pods, and the
+      cluster autoscaler adds and removes nodes for the pods that exist. Executor-minutes are the
+      cost that both layers shrink.

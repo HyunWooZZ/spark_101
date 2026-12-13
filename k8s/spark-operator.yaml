@@ -34759,6 +34759,25 @@ metadata:
     helm.sh/resource-policy: keep
 
 ---
+# Source: spark-kubernetes-operator/templates/workload-rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spark
+  namespace: team-finance
+  labels:
+  
+    app.kubernetes.io/component: spark-workload
+    
+    app.kubernetes.io/version: "1.1.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: spark-kubernetes-operator-1.9.0
+    spark-role: operator
+  annotations:
+  
+    helm.sh/resource-policy: keep
+
+---
 # Source: spark-kubernetes-operator/templates/spark-operator.yaml
 apiVersion: v1
 kind: ConfigMap
@@ -34791,7 +34810,7 @@ data:
     spark.kubernetes.operator.dynamicConfig.source=configMap
     spark.kubernetes.operator.metrics.port=19090
     spark.kubernetes.operator.health.probePort=19091
-    spark.kubernetes.operator.watchedNamespaces=spark
+    spark.kubernetes.operator.watchedNamespaces=spark,team-finance
     # Property Overrides. e.g.
     # spark.kubernetes.operator.reconciler.intervalSeconds=60
     
@@ -35034,6 +35053,33 @@ subjects:
   - kind: ServiceAccount
     name: spark
     namespace: spark
+
+---
+# Source: spark-kubernetes-operator/templates/workload-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: spark-workload-rolebinding
+  namespace: team-finance
+  labels:
+  
+    app.kubernetes.io/component: spark-workload
+    
+    app.kubernetes.io/version: "1.1.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: spark-kubernetes-operator-1.9.0
+    spark-role: operator
+  annotations:
+  
+    helm.sh/resource-policy: keep
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: spark-workload-clusterrole
+subjects:
+  - kind: ServiceAccount
+    name: spark
+    namespace: team-finance
 
 ---
 # Source: spark-kubernetes-operator/templates/spark-operator.yaml

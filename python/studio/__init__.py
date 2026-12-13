@@ -5,7 +5,10 @@ QUEST_TAG (a tag for this run), and QUEST_PHASE_DIR (where phases are
 announced) in its environment.
 
 - session() connects to the server and tags every operation of the run, so
-  the referee can find what your program did in Spark's event log.
+  the referee can find what your program did in Spark's event log. In a
+  SparkApplication quest submitted (QUEST_BATCH set), it returns the
+  application's own session instead.
+- checkpoint(name) is where a streaming query keeps its progress (Act 5).
 - phase(name) marks a point in your program where a boss fight may inject a
   failure. Keep the phase() calls of the starter code where they are.
 """
@@ -28,6 +31,8 @@ def session() -> SparkSession:
     session is gone for good: call session() again for a working one.
     """
     global _cleared
+    if os.environ.get("QUEST_BATCH"):
+        return _batch_session()
     remote = os.environ.get("SPARK_REMOTE", DEFAULT_REMOTE)
     spark = SparkSession.builder.remote(remote).create()
     tag = os.environ.get("QUEST_TAG")
@@ -40,6 +45,27 @@ def session() -> SparkSession:
             spark.catalog.clearCache()
             _cleared = True
     return spark
+
+
+def _batch_session() -> SparkSession:
+    """The application's own session, when quest submitted this program as a
+    SparkApplication (Act 5): the driver runs it, so there is no server to
+    connect to. Jobs carry the run's tag as SparkContext job tags."""
+    spark = SparkSession.builder.getOrCreate()
+    tag = os.environ.get("QUEST_TAG")
+    if tag:
+        spark.sparkContext.addJobTag(tag)
+    return spark
+
+
+def checkpoint(name: str) -> str:
+    """A durable checkpoint location for a streaming query, fresh for each
+    quest run: a directory on the node that outlives the server's pods.
+
+    A checkpoint belongs to one query. Pass the same name to restart the same
+    query where it stopped."""
+    run = os.environ.get("QUEST_TAG", "scratch")
+    return f"file:///var/spark-checkpoints/{run}/{name}"
 
 
 def phase(name: str, timeout_s: float = 600) -> None:

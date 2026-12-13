@@ -1,0 +1,103 @@
+id: L15
+act: 5
+title: Your Own Cluster
+book: "Ch. 1 Introduction (cluster managers), Ch. 7 Optimizing and Tuning (memory)"
+guide: docs/levels/L15-your-own-cluster.md
+notes: NOTES.md
+
+sla: |
+  Act 5: you own the platform now. Finance runs its nightly batch as its own SparkApplication in
+  the team-finance namespace, which the platform bounds with a ResourceQuota of 3 GiB of memory
+  and 4 pods. The nightly job writes finance.daily_revenue under L1's rules, and must fit.
+
+quests:
+  - id: L15-1
+    type: tutorial
+    title: Submit it yourself
+    points: 10
+    goal: |
+      Until now your code ran on the shared Connect server. hello-app.yaml is a SparkApplication:
+      the operator turns it into a driver pod, which asks Kubernetes for executor pods. Run
+      `quest check L15-1`, and while it runs, watch `kubectl -n team-finance get pods -w`.
+    predict: ["L15-1 Prediction"]
+    answer: ["L15-1 Observation"]
+    run:
+      kind: sparkapp
+      manifest: hello-app.yaml
+      program: hello.py
+      output: scratch.event_counts
+      answer: event_counts
+      data: &studio
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 6m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: The same table L1 wrote, from a batch application this time.
+    review: |
+      spark-submit (here, the operator on your behalf) starts a driver pod; the driver's
+      Kubernetes scheduler backend creates executor pods with the image, resources, and service
+      account the application asks for, and deletes them when it ends. The Connect server you
+      used so far is the same thing, kept running: a long-lived driver that runs many clients'
+      queries.
+
+  - id: L15-2
+    type: mission
+    title: Fit the quota
+    points: 30
+    goal: |
+      nightly-app.yaml asks for a 1 GiB driver and two 2 GiB executors, and the quota refuses
+      the executors. Size the application to fit 3 GiB, counting what Kubernetes counts.
+    predict: ["L15-2 Prediction"]
+    answer: ["L15-2 Observation"]
+    run:
+      kind: sparkapp
+      manifest: nightly-app.yaml
+      program: nightly.py
+      output: finance.daily_revenue
+      answer: daily_revenue
+      data: *studio
+      timeout: 6m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance closes the books from this table.
+    hints:
+      - |
+        `kubectl -n team-finance describe resourcequota` shows what is used. Then look at the
+        driver pod's memory request (`kubectl -n team-finance get pod <driver> -o yaml`): is it
+        spark.driver.memory?
+      - |
+        Spark asks Kubernetes for spark.{driver,executor}.memory plus the memory overhead:
+        max(10% of it, 384 MiB) unless spark.{driver,executor}.memoryOverhead is set. See
+        "Running on Kubernetes" in the Spark docs.
+      - |
+        A 512 MiB driver and two 512 MiB executors ask for 3 × 896 MiB = 2,688 MiB. This job
+        needs no more.
+    review: |
+      A pod's memory is the JVM heap (spark.*.memory) plus the overhead for everything outside the
+      heap: thread stacks, metaspace, direct buffers, and Python workers. The kubelet kills a
+      container that exceeds its limit (OOMKilled, exit 137), while the JVM throws
+      OutOfMemoryError when the heap is full; spill is how Spark avoids the second by writing
+      execution memory to disk. Quotas count requests, so the overhead is part of every budget.
+
+  - id: L15-3
+    type: quiz
+    title: Memory, two ways to die
+    points: 10
+    goal: |
+      Answer the questions under "L15-3 Quiz" in NOTES.md in your own words.
+    answer: ["L15-3 Quiz"]
+    review: |
+      Unified memory: execution and storage share (heap - 300 MiB) × spark.memory.fraction, and
+      execution can evict storage. Everything else lives outside the heap and must fit in the
+      overhead.

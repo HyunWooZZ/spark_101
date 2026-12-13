@@ -54,6 +54,10 @@ type Quest struct {
 // in the level, a Spark Connect client) once, injecting Chaos at the phases
 // the program marks. The referee compares each output with its ledger and
 // measures the run in Spark's event log by the run's tag.
+//
+// Kind "sparkapp": the same, except that quest submits Manifest (the
+// learner's SparkApplication) to Namespace with Program as its main file,
+// and the operator runs it as a batch application (Act 5).
 type Run struct {
 	Kind    string   `yaml:"kind"`
 	Program string   `yaml:"program"`
@@ -66,6 +70,10 @@ type Run struct {
 	Outputs []Output `yaml:"outputs"`
 	Chaos   []Chaos  `yaml:"chaos"`
 	Timeout Duration `yaml:"timeout"`
+	// Manifest is the SparkApplication of kind "sparkapp" runs, a file in
+	// the level's directory, and Namespace where quest submits it.
+	Manifest  string `yaml:"manifest"`
+	Namespace string `yaml:"namespace"`
 }
 
 type Output struct {
