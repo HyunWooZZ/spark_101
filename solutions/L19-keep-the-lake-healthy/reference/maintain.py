@@ -3,6 +3,7 @@
 The SLA (`quest show L19-1`) has the rules. Run it with `quest check L19-1`.
 """
 
+import time
 from datetime import datetime, timezone
 
 from pyspark.sql import functions as F
@@ -28,8 +29,9 @@ print(f"{TABLE}: ingest done")
 
 # --- Maintenance: yours. ---------------------------------------------------
 spark.sql(f"CALL lake.system.rewrite_data_files(table => '{TABLE}', options => map('min-input-files', '2'))")
-now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-spark.sql(f"CALL lake.system.expire_snapshots(table => '{TABLE}', older_than => TIMESTAMP '{now}', retain_last => 1)")
 spark.sql(f"CALL lake.system.rewrite_manifests(table => '{TABLE}')")
+# older_than is compared in whole seconds: let the last commit fall before it.
+time.sleep(1.5)
+now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 spark.sql(f"CALL lake.system.expire_snapshots(table => '{TABLE}', older_than => TIMESTAMP '{now}', retain_last => 1)")
 print(f"{TABLE}: compacted and expired")
