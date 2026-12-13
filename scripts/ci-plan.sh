@@ -35,7 +35,7 @@ case "${1:-}" in
     while read -r f; do
       case "$f" in
         levels/*) l="${f#levels/}"; l="${l%%/*}"; [[ -d "levels/$l" ]] && picked["$l"]=1 ;;
-        docs/* | mkdocs.yml | *.md) ;;
+        docs/* | mkdocs.yml | *.md | .github/workflows/docs.yml) ;;
         */act[0-9]*) n=$(basename "$f" | sed -nE 's/^act([0-9]+).*/\1/p'); pick_act "$n" ;;
         *) pick_all; break ;;
       esac
