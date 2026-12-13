@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/apache/iceberg-go/catalog/rest"
@@ -207,6 +208,12 @@ func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag, phaseDir 
 	cmd := exec.CommandContext(cctx, "uv", "run", "--quiet", "--project", r.Root,
 		"python", filepath.Join(l.dir, run.Program))
 	cmd.Dir = l.dir
+	// uv starts python as its own child. On timeout, kill them both (the
+	// process group), and never wait long for a grandchild that still holds
+	// the output: a Python stuck at exit kept quest waiting for an hour.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 10 * time.Second
 	cmd.Env = append(os.Environ(),
 		"SPARK_REMOTE=sc://"+ConnectAddr,
 		"QUEST_TAG="+tag,
