@@ -18,8 +18,9 @@ import (
 
 // Run is everything one tagged run did.
 type Run struct {
-	Tag  string // the tag the run's jobs carry
-	Jobs []Job
+	Tag      string   // the tag the run's jobs carry
+	Sessions []string // the run's Connect session IDs
+	Jobs     []Job
 	// ExecutorsReleased counts executors the application removed before
 	// its last tagged job started (dynamic allocation giving them back),
 	// in applications that ran tagged jobs.
@@ -64,21 +65,24 @@ type Task struct {
 // Read parses every event log under dir (rolling logs are directories of
 // numbered files) and keeps what belongs to jobs whose tags include
 // "_Tag_<tag>", the form Spark Connect gives a session's tags, or the tag
-// itself, as a batch application's SparkContext.addJobTag sets it.
+// itself, as a batch application's SparkContext.addJobTag sets it. Jobs of
+// the given Connect sessions belong to the run too, whatever their thread:
+// tags are per thread, sessions are not.
 //
 // Job, stage, and execution IDs start at 0 in every application (and in
 // every attempt of the Connect server), so each log is parsed on its own.
-func Read(dir, tag string) (*Run, error) {
+func Read(dir, tag string, sessions ...string) (*Run, error) {
 	apps, err := logFiles(dir)
 	if err != nil {
 		return nil, err
 	}
-	run := &Run{Tag: tag, Stages: map[string]*Stage{}, Plans: map[string]string{}}
+	run := &Run{Tag: tag, Sessions: sessions, Stages: map[string]*Stage{}, Plans: map[string]string{}}
 	for i, files := range apps {
 		p := parser{
 			app:    i,
 			tag:    tag,
 			suffix: "_Tag_" + tag,
+			ops:    operationTags(sessions),
 			run:    run,
 			stages: map[int64]bool{},
 			plans:  map[int64]string{},
@@ -165,6 +169,7 @@ type parser struct {
 	removed []int64
 	tag     string
 	suffix  string
+	ops     []string // "_Session_<id>_Operation_" of the run's sessions
 	run     *Run
 	stages  map[int64]bool   // stage IDs of the run's jobs
 	plans   map[int64]string // every SQL execution's plan, by ID
@@ -326,8 +331,25 @@ func (p *parser) tagged(tags string) bool {
 		if t == p.tag || strings.HasSuffix(t, p.suffix) {
 			return true
 		}
+		for _, op := range p.ops {
+			if strings.Contains(t, op) {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+// operationTags are what every operation tag of the sessions contains:
+// SparkConnect_OperationTag_User_<user>_Session_<id>_Operation_<op>.
+func operationTags(sessions []string) []string {
+	var out []string
+	for _, s := range sessions {
+		if s != "" {
+			out = append(out, "_Session_"+s+"_Operation_")
+		}
+	}
+	return out
 }
 
 func (p *parser) stage(id, attempt int64) *Stage {

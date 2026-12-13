@@ -102,3 +102,26 @@ func TestResultBytes(t *testing.T) {
 		t.Error("tasks send results to the driver, but result_bytes is 0")
 	}
 }
+
+// Jobs a session ran on another thread carry no user tag; the session's
+// operation tags still find them.
+func TestReadBySession(t *testing.T) {
+	none, err := Read("testdata/smoke", "no-such-tag")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none.Jobs) != 0 {
+		t.Fatalf("an unknown tag found %d jobs", len(none.Jobs))
+	}
+	got, err := Read("testdata/smoke", "no-such-tag", "789f50f7-07df-438a-b2e6-4dca99e49292")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagged, err := Read("testdata/smoke", "smoke")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Jobs) == 0 || len(got.Jobs) > len(tagged.Jobs)+10 {
+		t.Fatalf("by session: %d jobs; by tag: %d", len(got.Jobs), len(tagged.Jobs))
+	}
+}

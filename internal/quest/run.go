@@ -150,7 +150,7 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		}
 	}
 
-	er, err := r.eventLog(ctx, tag)
+	er, err := r.eventLog(ctx, tag, sessions(ph.dir)...)
 	if err != nil {
 		r.printf("\n⚠️  Reading the event log: %v\n", err)
 	} else {
@@ -242,11 +242,11 @@ func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag, phaseDir 
 // eventLog reads the run's jobs from Spark's event logs. The server writes
 // them as events arrive, but a job's end can land a moment after the
 // client returns, so it waits up to 15 seconds for every job to end.
-func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error) {
+func (r *Runner) eventLog(ctx context.Context, tag string, sessions ...string) (*eventlog.Run, error) {
 	dir := filepath.Join(r.Root, ".quest", "spark-events")
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		run, err := eventlog.Read(dir, tag)
+		run, err := eventlog.Read(dir, tag, sessions...)
 		if err != nil {
 			return nil, err
 		}
@@ -263,6 +263,15 @@ func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// sessions reads the Connect session IDs studio.session() recorded.
+func sessions(dir string) []string {
+	b, err := os.ReadFile(filepath.Join(dir, "sessions"))
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(b))
 }
 
 // cancelLeftovers cancels the jobs a program left running on the shared
@@ -293,7 +302,7 @@ func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		time.Sleep(2 * time.Second)
-		left, err := eventlog.Read(filepath.Join(r.Root, ".quest", "spark-events"), er.Tag)
+		left, err := eventlog.Read(filepath.Join(r.Root, ".quest", "spark-events"), er.Tag, er.Sessions...)
 		if err != nil {
 			break
 		}

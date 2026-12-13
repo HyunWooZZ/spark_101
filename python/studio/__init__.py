@@ -37,7 +37,10 @@ def session() -> SparkSession:
     spark = SparkSession.builder.remote(remote).create()
     tag = os.environ.get("QUEST_TAG")
     if tag:
+        # Tags are per thread: this one marks the calling thread's work. The
+        # referee also finds other threads' work by the session's ID.
         spark.addTag(tag)
+        _record_session(spark)
         if not _cleared:
             # Cached data lives on the shared server and outlives sessions.
             # Every graded run starts from an empty cache, as on a fresh
@@ -45,6 +48,14 @@ def session() -> SparkSession:
             spark.catalog.clearCache()
             _cleared = True
     return spark
+
+
+def _record_session(spark: SparkSession) -> None:
+    directory = os.environ.get("QUEST_PHASE_DIR")
+    sid = getattr(spark, "session_id", None) or getattr(spark.client, "_session_id", None)
+    if directory and sid:
+        with open(Path(directory) / "sessions", "a") as f:
+            f.write(f"{sid}\n")
 
 
 def _batch_session() -> SparkSession:
