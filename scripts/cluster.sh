@@ -50,7 +50,9 @@ up() {
 
   # The Spark image (about 1.3 GB) builds and loads into k3d in the
   # background while the operator and the lake start: the two take about
-  # the same time, and nothing else needs the image.
+  # the same time, and nothing else needs the image. Both are disk and
+  # network heavy, so on a slow runner the pods take minutes instead of one
+  # (CI saw 42-60 s usually, 291 s once): the waits below allow for that.
   local image_file build_pid
   image_file=$(mktemp)
   lab_image spark 1300 >"$image_file" &
@@ -60,12 +62,12 @@ up() {
   # Applied together so their images pull in parallel; waited for in order.
   kubectl_apply --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
   kubectl_apply -f "$ROOT/k8s/postgres.yaml" -f "$ROOT/k8s/rustfs.yaml" >/dev/null
-  kubectl -n "$NS" rollout status deployment/postgres --timeout=300s
+  kubectl -n "$NS" rollout status deployment/postgres --timeout=600s
   echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
   start_lakehouse
   phase "postgres and lake"
-  kubectl -n "$NS" rollout status deployment/spark-kubernetes-operator --timeout=300s \
-    || { wait_for_api && kubectl -n "$NS" rollout status deployment/spark-kubernetes-operator --timeout=300s; }
+  kubectl -n "$NS" rollout status deployment/spark-kubernetes-operator --timeout=600s \
+    || { wait_for_api && kubectl -n "$NS" rollout status deployment/spark-kubernetes-operator --timeout=600s; }
   phase "operator"
 
   wait "$build_pid" || { echo "building or loading the Spark image failed" >&2; return 1; }
@@ -90,6 +92,10 @@ phase() {
 
 diagnose() {
   trap - ERR
+  # Stop the background image build and import: left running, it kept a
+  # failed CI runner's disk so busy that the job's cleanup never finished.
+  local pid
+  for pid in $(jobs -p); do kill "$pid" 2>/dev/null || true; done
   echo "::group::make up failed: cluster state" >&2
   local k=(kubectl --request-timeout=15s)
   "${k[@]}" get nodes -o wide >&2 || true
@@ -136,7 +142,7 @@ S3_SECRET=questquest
 # "lake", Lakekeeper's bootstrap, and the warehouse "lake" exist.
 start_lakehouse() {
   kubectl_apply -f "$ROOT/k8s/rustfs.yaml" >/dev/null
-  kubectl -n "$NS" rollout status deployment/rustfs --timeout=300s
+  kubectl -n "$NS" rollout status deployment/rustfs --timeout=600s
   wait_for_url http://localhost:30900/health
   # PUT creates the bucket; RustFS answers 409 if it is already there.
   local code
@@ -146,7 +152,7 @@ start_lakehouse() {
   echo "RustFS is ready: http://localhost:30900 (console http://localhost:30901, $S3_KEY / $S3_SECRET)"
 
   kubectl_apply -f "$ROOT/k8s/lakekeeper.yaml" >/dev/null
-  kubectl -n "$NS" rollout status deployment/lakekeeper --timeout=300s
+  kubectl -n "$NS" rollout status deployment/lakekeeper --timeout=600s
   wait_for_url http://localhost:30181/health
   local api=http://localhost:30181/management/v1
   # A here-string, not a pipe: with pipefail, grep -q closing the pipe early
@@ -244,11 +250,11 @@ lab_image() {
   echo "$image"
 }
 
-# wait_for_url waits up to two minutes until url has answered through its
+# wait_for_url waits up to five minutes until url has answered through its
 # NodePort three seconds in a row. A freshly restarted pod can answer once
 # and then drop connections for a moment while it settles.
 wait_for_url() {
-  local deadline=$((SECONDS + 120)) ok=0
+  local deadline=$((SECONDS + 300)) ok=0
   while (( ok < 3 )); do
     if curl -sSf -o /dev/null "$1" 2>/dev/null; then
       ok=$((ok + 1))
@@ -256,7 +262,7 @@ wait_for_url() {
       ok=0
     fi
     if (( SECONDS > deadline )); then
-      echo "$1 does not answer steadily after two minutes. Try: make status" >&2
+      echo "$1 does not answer steadily after five minutes. Try: make status" >&2
       return 1
     fi
     sleep 1
