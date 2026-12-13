@@ -6,7 +6,7 @@ Each level pairs a chapter of *Learning Spark* (2nd ed.) with what platform team
 
 Quest types: 🟢 tutorial · 🔵 mission · 💀 boss fight · 🧠 quiz · 🗺️ exploration · 🎤 story
 
-## Act 1 · Analytics rookie: how Spark runs (group G1, in progress)
+## Act 1 · Analytics rookie: how Spark runs (group G1)
 
 You inherit a shared Spark Connect server and a folder of scripts. Finance's daily revenue report is wrong some days and never finishes on others.
 
@@ -17,7 +17,7 @@ You inherit a shared Spark Connect server and a folder of scripts. Finance's dai
 | [L3 The Driver Is Not a Database](levels/L3-the-driver-is-not-a-database.md) | Ch. 1, 3 | Results flow through the driver (`result_bytes`), aggregating in the cluster, what a server restart loses, retries and idempotent writes | The Connect server is killed right after the write: the job must recover and leave the table exact |
 | [L4 Lost Executors](levels/L4-lost-executors.md) | Ch. 1, 7 | Lineage as safety net and as cost (`max_plan_operators`), local vs reliable checkpoints, what an executor takes with it | Every executor is SIGKILLed right after the loop: a local checkpoint dies with them |
 
-## Act 2 · Reading the engine: Catalyst, Tungsten, shuffle (group G2, in progress)
+## Act 2 · Reading the engine: Catalyst, Tungsten, shuffle (group G2)
 
 Live ops and finance want more reports from the same lake, and the shared server's executors spend their time shuffling.
 
@@ -27,7 +27,7 @@ Live ops and finance want more reports from the same lake, and the shared server
 | [L6 Help the Optimizer](levels/L6-help-the-optimizer.md) | Ch. 4-5 | Python UDFs vs built-ins vs pandas/Arrow UDFs under Connect (`python_udfs`), predicate pushdown and Iceberg file pruning (`input_records`) | (none: two missions and a quiz) |
 | [L7 Shuffle Diet](levels/L7-shuffle-diet.md) | Ch. 7 | The map and reduce sides of a shuffle, needless repartitions, filtering before deduplication, broadcast joins with a dimension table (`shuffle_write_bytes`) | (none: revenue by tier on a diet; Act 2 quiz and story) |
 
-## Act 3 · Adaptive execution (group G3, in progress)
+## Act 3 · Adaptive execution (group G3)
 
 The reports are correct now, but settings tuned for one data size are wrong for the next, and a streamer just joined the studio.
 
@@ -37,7 +37,7 @@ The reports are correct now, but settings tuned for one data size are wrong for 
 | [L9 The Join Changed Its Mind](levels/L9-the-join-changed-its-mind.md) | Ch. 7, 12 | Static size estimates vs runtime sizes, sort-merge to broadcast at runtime, local shuffle reads, dynamic partition pruning (`sort_merge_joins`) | (none: big spenders joined back to every event) |
 | [L10 The Whale](levels/L10-the-whale.md) | Ch. 7, 12 | Data skew: what AQE's skew join splits and what it cannot (windows, non-combinable aggregations), finer keys, salting (`skew_ratio` in shuffle records) | One player makes 30% of the events (`hot_key_ratio: 0.3`); Act 3 quiz and story |
 
-## Act 4 · Performance tuning: the lake's layout and the server's state (group G4, in progress)
+## Act 4 · Performance tuning: the lake's layout and the server's state (group G4)
 
 Every team reads the lake now. Its layout decides what each query reads, and the shared server decides what survives.
 
@@ -50,7 +50,7 @@ Every team reads the lake now. Its layout decides what each query reads, and the
 
 The memory model (execution vs storage memory, spill, `memoryOverhead`, OutOfMemoryError vs OOMKilled) moved to L15, where the platform owner sizes executor pods: at the lab's data size it only shows when quest shrinks the pods.
 
-## Act 5 · Platform owner: Spark on Kubernetes (group G5, in progress)
+## Act 5 · Platform owner: Spark on Kubernetes (group G5)
 
 Every team now uses your Spark platform. You own the Kubernetes resources, the shared Connect server, the quotas, and the bill.
 
@@ -64,11 +64,11 @@ Every team now uses your Spark platform. You own the Kubernetes resources, the s
 
 Act 5's batch levels (L15, L17) use quest's `sparkapp` run kind: quest submits your `SparkApplication` to the `team-finance` namespace (a 3 GiB, 4-pod ResourceQuota), adding the image, the catalog, the event log, and your code, as a platform's admission policy would.
 
-## Final raid
+## Final raid (group G6)
 
 | Level | You face |
 |---|---|
-| L20 The Raid | Your own code from L3, L10, L12, L16, and L18 at once: a whale, executor kills, lowered memory, a noisy neighbor, and the Connect server restarting. Every team's SLA at the same time |
+| [L20 The Raid](levels/L20-the-raid.md) | One nightly job for three teams on the shared server, carrying mistakes from L3, L4, L10, L13, L14, and L16: the whale in a window and in a join, executors killed after one report, the Connect server restarted after another, and an exploration left running. Five SLOs at once |
 
 ## How the wondering.app course maps here
 

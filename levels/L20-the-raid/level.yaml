@@ -1,0 +1,89 @@
+id: L20
+act: 6
+title: The Raid
+book: "Everything so far"
+guide: docs/levels/L20-the-raid.md
+notes: NOTES.md
+
+sla: |
+  Season finale night. The streamer still makes 30% of all events. One nightly job writes three
+  tables for three teams, on the shared server, under every rule you met:
+  - finance.daily_revenue (L1's rules), computed on the server, not in the client;
+  - liveops.longest_breaks (L10's rules), without one task doing the whale's share;
+  - liveops.regular_days (L13's rules), with nothing broadcast;
+  and an analyst's exploration beside it, which must not outlive the job.
+  Tonight executors die and the Connect server restarts. Every table exact, every rule kept.
+
+quests:
+  - id: L20-1
+    type: boss
+    title: Every team's SLA at once
+    points: 100
+    goal: |
+      raid.py is the nightly job as it was before you arrived, carrying a mistake from almost
+      every level. quest kills every executor after the breaks are written and restarts the
+      Connect server after the revenue report. Make the job finish with three exact tables and
+      every SLO met.
+    predict: ["L20-1 Prediction"]
+    answer: ["L20-1 Observation"]
+    run:
+      program: raid.py
+      outputs:
+        - {table: finance.daily_revenue, answer: daily_revenue}
+        - {table: liveops.longest_breaks, answer: longest_breaks}
+        - {table: liveops.regular_days, answer: regular_days}
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+        hot_key_ratio: 0.3
+      timeout: 15m
+      chaos:
+        - {on: revenue_written, action: kill_server}
+        - {on: breaks_written, action: kill_executors}
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Three teams, three exact tables.
+      - sli: result_bytes
+        op: "<="
+        target: 8388608
+        unit: bytes
+        why: The driver is not a database (L3).
+      - sli: skew_ratio
+        op: "<="
+        target: 4
+        unit: x median
+        why: No task does the whale's share alone (L10, L13).
+      - sli: broadcast_joins
+        op: "<="
+        target: 0
+        unit: joins
+        why: The platform rule for this server (L13).
+      - sli: jobs_unfinished
+        op: "<="
+        target: 0
+        unit: jobs
+        why: Nothing left running on the shared server (L16).
+    hints:
+      - |
+        Run it and read the first failure, fix it, run again: the chaos comes at fixed phases, so
+        each run gets further. `quest check` prints which SLOs fail.
+      - |
+        After the restart, the session is new: settings, temp views, and caches are gone (L14).
+        After the executors die, data kept only on executors is gone, with nothing to recompute it
+        from (L4).
+      - |
+        Put session setup in one function and every step in a retry that calls it; cut lineage
+        into a table, not onto executors; partition the window by player and day; let AQE split
+        the skewed join; aggregate on the server; interrupt the exploration by tag.
+    review: |
+      Production incidents rarely come alone. The habits that carry a job through them are the
+      ones you practiced: measure before changing, keep correctness independent of caches and
+      sessions, make every write idempotent, design away skew, and leave the shared platform as
+      you found it.
