@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CRANE_IMAGE=gcr.io/go-containerregistry/crane:v0.20.2
+CRANE_IMAGE=gcr.io/go-containerregistry/crane:v0.21.5
 : "${QUEST_REGISTRY:?set QUEST_REGISTRY, e.g. ghcr.io/hyunwoozz}"
 
 # images lists the images of the lab's manifests and Dockerfiles.
