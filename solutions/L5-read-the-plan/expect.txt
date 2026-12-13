@@ -1,0 +1,8 @@
+# L5 · Read the Plan
+starter L5-1 pass
+starter L5-2 fail
+reference L5-2 pass
+# Deduplicating on (player_id, event_id) rides on the player partitioning too.
+one-shuffle L5-2 pass
+# Dropping the sort and the repartition leaves three shuffles.
+no-sort-only L5-2 fail

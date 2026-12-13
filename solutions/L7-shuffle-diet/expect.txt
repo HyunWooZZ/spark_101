@@ -1,0 +1,7 @@
+# L7 · Shuffle Diet
+starter L7-1 fail
+starter L7-2 pass
+starter L7-3 pass
+reference L7-1 pass
+# Without the repartition, deduplicating every event before filtering still shuffles the table.
+no-repartition-only L7-1 fail
