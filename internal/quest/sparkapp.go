@@ -162,7 +162,7 @@ func (r *Runner) appCode(ctx context.Context, ns string, l *Level, program strin
 func (r *Runner) waitApp(ctx context.Context, ns, name string, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	driver := name + "-0-driver"
-	last, succeeded := "", false
+	last := ""
 	nextLogCheck := time.Now().Add(20 * time.Second)
 	for {
 		state, _ := kubectlIn(ctx, ns, nil, "get", "sparkapp", name, "-o", "jsonpath={.status.currentState.currentStateSummary}")
@@ -172,10 +172,13 @@ func (r *Runner) waitApp(ctx context.Context, ns, name string, timeout time.Dura
 		}
 		switch state {
 		case "Succeeded":
-			succeeded = true
-		case "ResourceReleased", "TerminatedWithoutReleaseResources":
 			r.driverLog(ctx, ns, driver)
-			return succeeded
+			return true
+		case "ResourceReleased", "TerminatedWithoutReleaseResources":
+			// Polls can miss a short Succeeded: the history has it.
+			history, _ := kubectlIn(ctx, ns, nil, "get", "sparkapp", name, "-o", "jsonpath={.status.stateTransitionHistory.*.currentStateSummary}")
+			r.driverLog(ctx, ns, driver)
+			return strings.Contains(history, "Succeeded")
 		case "Failed", "SchedulingFailure", "DriverStartTimedOut", "ExecutorsStartTimedOut", "DriverEvicted", "DriverReadyTimedOut":
 			r.driverLog(ctx, ns, driver)
 			return false
