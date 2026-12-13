@@ -52,7 +52,7 @@ quests:
         why: Three teams, three exact tables.
       - sli: result_bytes
         op: "<="
-        target: 8388608
+        target: 16777216
         unit: bytes
         why: The driver is not a database (L3).
       - sli: skew_ratio
