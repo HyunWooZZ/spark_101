@@ -1,0 +1,70 @@
+site_name: Spark Quest
+site_description: Learn Apache Spark, Spark Connect, and Spark on Kubernetes by keeping a game studio's reports correct, fast, and cheap.
+site_url: https://hyunwoozz.github.io/spark_101/
+repo_url: https://github.com/HyunWooZZ/spark_101
+repo_name: HyunWooZZ/spark_101
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - How grading works: slo.md
+  - "Act 1: How Spark runs":
+      - L1 First Query: levels/L1-first-query.md
+      - L2 The Lazy Report: levels/L2-the-lazy-report.md
+      - L3 The Driver Is Not a Database: levels/L3-the-driver-is-not-a-database.md
+      - L4 Lost Executors: levels/L4-lost-executors.md
+  - "Act 2: Reading the engine":
+      - L5 Read the Plan: levels/L5-read-the-plan.md
+      - L6 Help the Optimizer: levels/L6-help-the-optimizer.md
+      - L7 Shuffle Diet: levels/L7-shuffle-diet.md
+  - "Act 3: Adaptive execution":
+      - L8 Two Hundred Empty Partitions: levels/L8-two-hundred-empty-partitions.md
+      - L9 The Join Changed Its Mind: levels/L9-the-join-changed-its-mind.md
+      - L10 The Whale: levels/L10-the-whale.md
+  - "Act 4: Layout and server state":
+      - L11 Partition by Design: levels/L11-partition-by-design.md
+      - L12 Small Files at the Source: levels/L12-small-files-at-the-source.md
+      - L13 The Whale Returns: levels/L13-the-whale-returns.md
+      - L14 The Cache Trap: levels/L14-the-cache-trap.md
+  - "Act 5: Spark on Kubernetes":
+      - L15 Your Own Cluster: levels/L15-your-own-cluster.md
+      - L16 One Server, Many Teams: levels/L16-one-server-many-teams.md
+      - L17 Elastic Executors: levels/L17-elastic-executors.md
+      - L18 Streaming the Season: levels/L18-streaming-the-season.md
+      - L19 Keep the Lake Healthy: levels/L19-keep-the-lake-healthy.md
+  - "Final raid":
+      - L20 The Raid: levels/L20-the-raid.md
+  - Level map: curriculum.md
+  - Design: design.md
