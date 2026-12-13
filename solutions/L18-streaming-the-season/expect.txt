@@ -1,0 +1,4 @@
+# L18 · Streaming the Season
+starter L18-1 fail
+starter L18-2 pass
+reference L18-1 pass

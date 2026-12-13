@@ -1,0 +1,7 @@
+# L15 · Your Own Cluster
+starter L15-1 pass
+starter L15-2 fail
+starter L15-3 pass
+reference L15-2 pass
+# 1 GiB each "adds up to 3 GiB", but each pod also asks for 384 MiB of overhead.
+forgot-overhead L15-2 fail

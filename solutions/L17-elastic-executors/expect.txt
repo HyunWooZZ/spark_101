@@ -1,0 +1,6 @@
+# L17 · Elastic Executors
+starter L17-1 fail
+starter L17-2 pass
+reference L17-1 pass
+# Shuffle tracking keeps executors with shuffle data forever by default.
+tracking-without-timeout L17-1 fail

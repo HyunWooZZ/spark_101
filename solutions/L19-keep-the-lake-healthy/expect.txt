@@ -1,0 +1,6 @@
+# L19 · Keep the Lake Healthy
+starter L19-1 fail
+starter L19-2 pass
+reference L19-1 pass
+# Compaction alone: thirty-odd snapshots still pin the old files.
+compact-only L19-1 fail
