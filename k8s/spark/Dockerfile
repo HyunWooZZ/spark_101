@@ -28,3 +28,5 @@ RUN apt-get update \
  && apt-get purge -y python3-pip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 USER spark
 COPY --from=jars /jars/ /opt/spark/jars/
+# Spark reads conf/fairscheduler.xml when the scheduler mode is FAIR.
+COPY fairscheduler.xml /opt/spark/conf/fairscheduler.xml

@@ -18,6 +18,7 @@ import (
 
 // Run is everything one tagged run did.
 type Run struct {
+	Tag  string // the tag the run's jobs carry
 	Jobs []Job
 	// ExecutorsReleased counts executors the application removed before
 	// its last tagged job started (dynamic allocation giving them back),
@@ -72,7 +73,7 @@ func Read(dir, tag string) (*Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	run := &Run{Stages: map[string]*Stage{}, Plans: map[string]string{}}
+	run := &Run{Tag: tag, Stages: map[string]*Stage{}, Plans: map[string]string{}}
 	for i, files := range apps {
 		p := parser{
 			app:    i,

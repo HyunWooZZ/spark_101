@@ -15,7 +15,7 @@ spark = studio.session()
 def explore():
     """An analyst's what-if: far bigger than it looks."""
     try:
-        total = spark.range(10**12).select(F.sum(F.col("id") % 7)).collect()[0][0]
+        total = spark.range(0, 10**12, 1, 10_000).select(F.sum(F.col("id") % 7)).collect()[0][0]
         print(f"exploration: {total}")
     except Exception as e:  # noqa: BLE001 - an interrupted exploration is fine
         print(f"exploration stopped: {type(e).__name__}")

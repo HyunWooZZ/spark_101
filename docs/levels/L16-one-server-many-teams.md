@@ -32,6 +32,8 @@ Tags are per thread, so a job can label exactly the work it may want to cancel, 
 |---|---|
 | temp views, settings (`spark.conf`), registered UDFs, uploaded artifacts | executors, their cores and memory, the driver, global temp views |
 
+Inside a pool, jobs are scheduled FIFO by default: a long job that started first takes every free task slot, and a later job waits until its tasks end. The lab's server runs its `default` pool FAIR (`k8s/spark/fairscheduler.xml`), so concurrent jobs share the executors instead; while building this level, a FIFO default pool let a two-task exploration block the report completely.
+
 Resource isolation needs other levers: **fair scheduler pools** (weighted shares of the server's executors), **a server per team** (with its own quota), or **batch applications** (L15).
 
 ## Why this way? / Other options

@@ -284,8 +284,32 @@ func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 			n++
 		}
 	}
-	if n > 0 {
-		r.printf("\n🧹 Your program left %d jobs running on the shared server; quest cancelled them.\n", n)
+	if n == 0 {
+		return
+	}
+	r.printf("\n🧹 Your program left %d jobs running on the shared server; quest cancelled them.\n", n)
+	// A job that does not end is still everyone's problem: as a last
+	// resort, restart the server.
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		left, err := eventlog.Read(filepath.Join(r.Root, ".quest", "spark-events"), er.Tag)
+		if err != nil {
+			break
+		}
+		running := 0
+		for _, j := range left.Jobs {
+			if !j.Ended {
+				running++
+			}
+		}
+		if running == 0 {
+			return
+		}
+	}
+	r.printf("   They did not stop; restarting the Spark Connect server.\n")
+	if err := crash(ctx, "quest-role=connect-server"); err == nil {
+		_ = ensureServer(ctx, r.printf)
 	}
 }
 
