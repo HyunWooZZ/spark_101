@@ -163,22 +163,26 @@ start_lakehouse() {
 }
 
 # start_connect starts the Spark Connect server with image (built and loaded
-# by lab_image when not given). A server running an older image is replaced:
-# the operator does not roll a running application to a new spec.
+# by lab_image when not given). The operator does not roll a running
+# application to a new spec, so a server started from a different manifest
+# (image, config, or this machine's group) is deleted and started again; the
+# rendered manifest's hash, kept as an annotation, tells.
 start_connect() {
-  local image="${1:-}" current
+  local image="${1:-}" manifest hash current
   [[ -n "$image" ]] || image=$(lab_image spark 1300)
+  # A file, not a pipe: kubectl_apply may have to apply it more than once.
+  manifest=$(mktemp)
+  sed -e "s|IMAGE|$image|" -e "s|HOST_GID|$(id -g)|" "$ROOT/k8s/spark-connect.yaml" >"$manifest"
+  hash=$(sha256sum "$manifest" | cut -c1-12)
   current=$(kubectl -n "$NS" get sparkapp connect \
-    -o jsonpath='{.spec.sparkConf.spark\.kubernetes\.container\.image}' 2>/dev/null || true)
-  if [[ -n "$current" && "$current" != "$image" ]]; then
-    echo "Replacing the Connect server ($current → $image)..."
+    -o jsonpath='{.metadata.annotations.quest/manifest}' 2>/dev/null || true)
+  if [[ -n "$current" && "$current" != "$hash" ]] \
+    || { [[ -z "$current" ]] && kubectl -n "$NS" get sparkapp connect >/dev/null 2>&1; }; then
+    echo "Replacing the Connect server (its manifest changed)..."
     kubectl -n "$NS" delete sparkapp connect --wait=true >/dev/null
   fi
-  # A file, not a pipe: kubectl_apply may have to apply it more than once.
-  local manifest
-  manifest=$(mktemp)
-  sed "s|IMAGE|$image|" "$ROOT/k8s/spark-connect.yaml" >"$manifest"
   kubectl_apply -f "$manifest" >/dev/null
+  kubectl -n "$NS" annotate sparkapp connect quest/manifest="$hash" --overwrite >/dev/null
   rm -f "$manifest"
   wait_for_connect
 }

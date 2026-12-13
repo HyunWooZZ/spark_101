@@ -6,7 +6,8 @@
 #   Spark Connect: sc://localhost:30152   (in the cluster: sc://connect:15002)
 #   Spark UI:      http://localhost:30140
 #
-# scripts/cluster.sh replaces IMAGE with the lab image (k8s/spark).
+# scripts/cluster.sh replaces IMAGE with the lab image (k8s/spark) and
+# HOST_GID with this machine's group ID (see the driver's securityContext).
 apiVersion: spark.apache.org/v1
 kind: SparkApplication
 metadata:
@@ -63,6 +64,12 @@ spec:
   driverSpec:
     podTemplateSpec:
       spec:
+        # Spark writes rolling event logs with mode 770, so only their group
+        # can read them besides Spark's user. Running the driver with this
+        # machine's group lets the referee read them on the host.
+        securityContext:
+          runAsUser: 185
+          runAsGroup: HOST_GID
         containers:
           - name: spark-kubernetes-driver
             env:
