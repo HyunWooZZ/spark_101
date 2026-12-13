@@ -32,7 +32,10 @@ up() {
     # Host networking: NodePorts open directly on this machine's localhost,
     # with no Docker port proxy that accepts connections for a dead pod.
     # Linux only (Codespaces, GitHub Actions).
-    k3d cluster create "$CLUSTER" \
+    local registries extra=()
+    registries=$(registry_config)
+    [[ -z "$registries" ]] || extra=(--registry-config "$registries")
+    k3d cluster create "$CLUSTER" "${extra[@]}" \
       --network host \
       --no-lb \
       --volume "$EVENTS:/var/spark-events@server:0" \
@@ -57,7 +60,7 @@ up() {
   image_file=$(mktemp)
   # Without the ERR trap: it belongs to this shell, which reports a failed
   # build itself (wait, below); in the background job it fired on its own.
-  (trap - ERR; lab_image spark 1300) >"$image_file" &
+  (trap - ERR; lab_image spark 1600) >"$image_file" &
   build_pid=$!
 
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
@@ -194,7 +197,7 @@ start_lakehouse() {
 # rendered manifest's hash, kept as an annotation, tells.
 start_connect() {
   local image="${1:-}" manifest hash current
-  [[ -n "$image" ]] || image=$(lab_image spark 1300)
+  [[ -n "$image" ]] || image=$(lab_image spark 1600)
   # A file, not a pipe: kubectl_apply may have to apply it more than once.
   manifest=$(mktemp)
   sed -e "s|IMAGE|$image|" -e "s|HOST_GID|$(id -g)|" "$ROOT/k8s/spark-connect.yaml" >"$manifest"
@@ -234,22 +237,71 @@ restart_connect() {
   start_connect
 }
 
-# lab_image builds the image k8s/<name>/ describes, loads it into k3d, and
-# prints its name. The tag is a hash of the build files, so an edited
-# Dockerfile gets a new image and an unchanged one is neither rebuilt nor
-# loaded again. mb is the first build's download, for the message.
+# lab_image prints the name of the image k8s/<name>/ describes, making sure
+# the cluster can run it. The tag is a hash of the build files, so an edited
+# Dockerfile gets a new image and an unchanged one is not built again. mb is
+# the first build's download, for the message.
+#
+# Locally: build it (once) and load it into k3d.
+#
+# In CI (QUEST_REGISTRY and QUEST_REGISTRY_TOKEN set): the image lives in
+# $QUEST_REGISTRY/spark-quest-<name>:<tag>, and k3s pulls it from there
+# itself (registry credentials go in at cluster creation). Only the first job
+# after a change builds and pushes it. Building and importing 1.3 GB on the
+# runner competed with the lake's image pulls for its disk, which made a slow
+# runner miss its waits (CI, 2026-12-13).
 lab_image() {
-  local tag image
+  local tag image remote
   tag=$(cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12)
   image="spark-quest/$1:$tag"
+  if [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]]; then
+    remote="$QUEST_REGISTRY/spark-quest-$1:$tag"
+    if docker manifest inspect "$remote" >/dev/null 2>&1; then
+      echo "Using $remote (k3s pulls it)" >&2
+    else
+      echo "Building $remote (the first build downloads about $2 MB)..." >&2
+      DOCKER_BUILDKIT=1 docker build -q -t "$remote" "$ROOT/k8s/$1" >/dev/null
+      if ! docker push -q "$remote" >/dev/null 2>&1; then
+        # A token that may not push (a fork's pull request): load it instead.
+        echo "Could not push $remote; loading it into k3d instead" >&2
+        docker tag "$remote" "$image"
+        k3d image import "$image" -c "$CLUSTER" >&2
+        echo "$image"
+        return
+      fi
+      echo "Pushed $remote" >&2
+    fi
+    echo "$remote"
+    return
+  fi
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "Building $image (the first build downloads about $2 MB)..." >&2
-    docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
+    DOCKER_BUILDKIT=1 docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
   fi
   if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
     k3d image import "$image" -c "$CLUSTER" >&2
   fi
   echo "$image"
+}
+
+# registry_config writes k3s's registries.yaml with the CI registry's
+# credentials, for k3d to put into the node at creation, and prints its path
+# (nothing when not in CI).
+registry_config() {
+  [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]] || return 0
+  local file="$ROOT/.quest/registries.yaml"
+  mkdir -p "$(dirname "$file")"
+  (
+    umask 077
+    cat >"$file" <<YAML
+configs:
+  "${QUEST_REGISTRY%%/*}":
+    auth:
+      username: "${QUEST_REGISTRY_USER:-quest}"
+      password: "${QUEST_REGISTRY_TOKEN}"
+YAML
+  )
+  echo "$file"
 }
 
 # wait_for_url waits up to five minutes until url has answered through its

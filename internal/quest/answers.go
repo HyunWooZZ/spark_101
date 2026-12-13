@@ -94,6 +94,73 @@ var answers = map[string]answer{
 			}
 		},
 	},
+	// Each player's active days (UTC days with any event) and events, each
+	// event once.
+	"player_activity": {
+		keys:   []string{"player_id"},
+		values: []string{"active_days", "events"},
+		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
+			once := gen.NewOnce()
+			days := map[string]map[string]bool{}
+			events := map[string]int64{}
+			add := func(date time.Time, ev []gen.Event) {
+				d := date.Format("2006-01-02")
+				for _, e := range ev {
+					if !once.First(e) {
+						continue
+					}
+					if days[e.PlayerID] == nil {
+						days[e.PlayerID] = map[string]bool{}
+					}
+					days[e.PlayerID][d] = true
+					events[e.PlayerID]++
+				}
+			}
+			return add, func() referee.Want {
+				w := referee.Want{}
+				for p, n := range events {
+					w[p] = []int64{int64(len(days[p])), n}
+				}
+				return w
+			}
+		},
+	},
+	// Finance's daily revenue for the last 7 days of data only.
+	"recent_revenue": {
+		keys:   []string{"day"},
+		values: []string{"revenue_cents", "purchases"},
+		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
+			rev := gen.NewDailyRevenue()
+			return rev.Add, func() referee.Want {
+				w := referee.Want{}
+				days := rev.Sorted()
+				for _, d := range days[max(0, len(days)-7):] {
+					w[d.Day] = []int64{d.RevenueCents, d.Purchases}
+				}
+				return w
+			}
+		},
+	},
+	// Each player's total XP (gen.XP, no decay), for players with any.
+	"total_xp": {
+		keys:   []string{"player_id"},
+		values: []string{"xp"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			xp := gen.XP(e)
+			return e.PlayerID, []int64{xp}, xp > 0
+		}, 1),
+	},
+	// Paid revenue per player tier (bronze.players), each event once.
+	"tier_revenue": {
+		keys:   []string{"tier"},
+		values: []string{"revenue_cents", "purchases"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			if !gen.Paid(e) {
+				return "", nil, false
+			}
+			return e.Tier, []int64{*e.AmountCents, 1}, true
+		}, 2),
+	},
 }
 
 // grouped builds an answer that sums values by key over each event_id's

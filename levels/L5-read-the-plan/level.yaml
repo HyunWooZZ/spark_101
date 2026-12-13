@@ -1,0 +1,79 @@
+id: L5
+act: 2
+title: Read the Plan
+book: "Ch. 3 Structured APIs (Catalyst), Ch. 7 Optimizing and Tuning"
+guide: docs/levels/L5-read-the-plan.md
+notes: NOTES.md
+
+sla: |
+  Live ops wants liveops.player_activity (player_id, active_days, events): for each player,
+  how many UTC days they did anything and how many events they produced, each event once.
+  The job runs every hour on the shared server, so every shuffle it does not need is
+  everyone's wait.
+
+quests:
+  - id: L5-1
+    type: tutorial
+    title: Predict, then explain
+    points: 10
+    goal: |
+      Run `uv run python levels/L5-read-the-plan/explain_me.py`. It prints the formatted plans
+      of three small queries. Before you look, write how many shuffles (Exchange operators) you
+      expect in each; then compare, and explain each one you got wrong.
+    predict: ["L5-1 Prediction"]
+    answer: ["L5-1 Observation"]
+    review: |
+      Read a plan bottom up: scans at the leaves, then filters and projections, then the
+      operators that need rows of one key together (aggregations, joins, distinct), each
+      preceded by an Exchange that moves rows between executors unless the data is already
+      partitioned the way the operator needs it.
+
+  - id: L5-2
+    type: mission
+    title: Fewer shuffles
+    points: 30
+    goal: |
+      player_activity.py is correct and shuffles its data five times. Make it shuffle at most
+      twice, with the same table.
+    predict: ["L5-2 Prediction"]
+    run:
+      program: player_activity.py
+      output: liveops.player_activity
+      answer: player_activity
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Live ops ranks engagement from this table.
+      - sli: exchanges
+        op: "<="
+        target: 2
+        unit: shuffles
+        why: |
+          Each Exchange writes every row to local disk and sends it over the network. Two are
+          enough: once to deduplicate, once to bring each player's rows together.
+    hints:
+      - |
+        Read the plan with `explain("formatted")` and find the five Exchanges. Which ones does
+        the table need, and which ones only reorder rows nobody reads in order?
+      - |
+        An aggregation needs rows with equal keys in one partition. Rows hash-partitioned by
+        player_id already have every (player_id, day) pair together. See "Data Partitioning"
+        in chapter 7 and DataFrame.repartition(cols) in the API reference.
+      - |
+        Drop the sort and the repartition(8) that only reorder rows; then partition by player_id
+        once, before both aggregations, so neither needs its own Exchange.
+    review: |
+      Exchanges come from operators that need a distribution: an aggregation on keys K is
+      satisfied by any hash partitioning on a subset of K. Partitioning by player_id once serves
+      both the (player_id, day) and the player_id aggregation. A global sort is a range shuffle
+      of its own, and a table has no order anyway. Duplicates of an event share its player, so
+      even deduplication can ride on player partitioning: dropDuplicates(["player_id","event_id"]).

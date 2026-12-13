@@ -26,6 +26,15 @@ on:
         description: "Level directories to play (space-separated); empty plays all"
         required: false
 
+# The lab image goes to GHCR by content hash, and k3s pulls it from there:
+# no job builds or imports it unless it changed (scripts/cluster.sh, lab_image).
+permissions:
+  contents: read
+  packages: write
+
+env:
+  QUEST_REGISTRY: ghcr.io/hyunwoozz
+
 concurrency:
   group: levels-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -103,7 +112,13 @@ jobs:
       - name: Watch memory
         run: nohup scripts/ci-watch.sh >/dev/null 2>&1 &
 
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
       - name: Start cluster
+        env:
+          QUEST_REGISTRY_USER: ${{ github.actor }}
+          QUEST_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "| phase | took |" >>"$GITHUB_STEP_SUMMARY"
           echo "|---|---|" >>"$GITHUB_STEP_SUMMARY"

@@ -17,15 +17,15 @@ You inherit a shared Spark Connect server and a folder of scripts. Finance's dai
 | [L3 The Driver Is Not a Database](levels/L3-the-driver-is-not-a-database.md) | Ch. 1, 3 | Results flow through the driver (`result_bytes`), aggregating in the cluster, what a server restart loses, retries and idempotent writes | The Connect server is killed right after the write: the job must recover and leave the table exact |
 | [L4 Lost Executors](levels/L4-lost-executors.md) | Ch. 1, 7 | Lineage as safety net and as cost (`max_plan_operators`), local vs reliable checkpoints, what an executor takes with it | Every executor is SIGKILLed right after the loop: a local checkpoint dies with them |
 
-## Act 2 · Reading the engine: Catalyst, Tungsten, shuffle (planned)
+## Act 2 · Reading the engine: Catalyst, Tungsten, shuffle (group G2, in progress)
 
-Live ops wants season rankings over months of data, and the old script runs all night.
+Live ops and finance want more reports from the same lake, and the shared server's executors spend their time shuffling.
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L5 Read the Plan | Ch. 3 | Parsed, analyzed, optimized, and physical plans; `explain("formatted")`; whole-stage codegen; exchanges | (none: predict exchanges and join types for ten queries, then check) |
-| L6 Help the Optimizer | Ch. 4-5 | Predicate pushdown and column pruning on Iceberg; Python UDFs vs built-ins vs Arrow-optimized and pandas UDFs under Connect; `VARIANT` for semi-structured payloads | (none: SLOs on bytes scanned and no `BatchEvalPython` in the plan) |
-| L7 Shuffle Diet | Ch. 7 | Shuffle internals (map side, sort, fetch), partial aggregation, `spark.sql.shuffle.partitions`, needless `repartition` | Schema version changes halfway through the data |
+| [L5 Read the Plan](levels/L5-read-the-plan.md) | Ch. 3, 7 | Logical and physical plans, `explain("formatted")`, why Exchanges appear (required distributions), reusing a partitioning | (none: predict three plans; then shuffle at most twice, SLO on `exchanges`) |
+| [L6 Help the Optimizer](levels/L6-help-the-optimizer.md) | Ch. 4-5 | Python UDFs vs built-ins vs pandas/Arrow UDFs under Connect (`python_udfs`), predicate pushdown and Iceberg file pruning (`input_records`) | (none: two missions and a quiz) |
+| [L7 Shuffle Diet](levels/L7-shuffle-diet.md) | Ch. 7 | The map and reduce sides of a shuffle, needless repartitions, filtering before deduplication, broadcast joins with a dimension table (`shuffle_write_bytes`) | (none: revenue by tier on a diet; Act 2 quiz and story) |
 
 ## Act 3 · Adaptive execution (planned)
 
