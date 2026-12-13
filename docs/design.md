@@ -257,7 +257,7 @@ Kafka Quest's packages live under `internal/`, which another Go module cannot im
 | Learner code | Python 3.13, `uv`, `pyspark-client` | No JVM in the Codespace for learner code |
 | Book | *Learning Spark*, 2nd ed. (Damji, Wenig, Das, Lee; O'Reilly 2020) | Spark 3.0. *Spark: The Definitive Guide* as optional internals reading |
 
-Checked while building the lab skeleton (2026-12-13): the operator's chart renders without Helm in the Codespace (`scripts/render-operator.sh`), every manifest passes a real API server's validation, and the operator turns `k8s/spark-connect.yaml` into a driver pod with the Service's label, the event log hostPath, and the requested resources. Still to check on a real Codespace or CI run: the full smoke test (`scripts/lab-smoke.sh`), memory use, and whether the Service follows the driver across restarts (attempt pods are named `connect-<attempt>-driver`).
+Lab confirmed in CI on 2026-12-13 (run 49092087969): `make up` takes about 1.5 minutes (k3d 13 s, PostgreSQL and the lake 52 s, operator 1 s, Spark image 7 s beyond the parallel build, Connect server 13 s), and the smoke test passes end to end: a `pyspark-client` writes and reads an Iceberg table through Connect, two executor pods run, the tagged jobs and their plans reach the host's event log directory, the operator brings a killed driver back as `connect-1-driver` in about 60 s, and DuckDB reads the same table. Findings on the way: the chart's JVM flags pre-touch 80% of the operator's limit as heap (it restarted in a loop under a smaller limit), Spark writes rolling event logs with mode 770 (the driver runs with the host's group so the referee can read them), and Spark 4 compresses event logs with zstd by default (the lab turns it off).
 
 ### Sources
 
