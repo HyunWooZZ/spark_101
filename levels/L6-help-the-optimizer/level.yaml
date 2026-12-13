@@ -1,0 +1,116 @@
+id: L6
+act: 2
+title: Help the Optimizer
+book: "Ch. 4-5 Spark SQL and DataFrames, User-Defined Functions"
+guide: docs/levels/L6-help-the-optimizer.md
+notes: NOTES.md
+
+sla: |
+  The game shows liveops.total_xp (player_id, xp): each player's season XP without decay
+  (1 per login, 10 per finished match, 5 per paid purchase; each event once; players with any
+  XP). Finance wants finance.recent_revenue (day, revenue_cents, purchases) for the season's
+  last week, 2026-09-24 to 2026-09-30, under L1's rules. Both run on the shared server every
+  hour: no Python in the hot path, and no reading weeks nobody asked for.
+
+quests:
+  - id: L6-1
+    type: mission
+    title: No Python in the hot path
+    points: 30
+    goal: |
+      total_xp.py computes XP with a Python UDF: every row leaves the JVM for a Python worker
+      and comes back. Compute the same table with built-in functions only.
+    predict: ["L6-1 Prediction"]
+    run:
+      program: total_xp.py
+      output: liveops.total_xp
+      answer: total_xp
+      data: &studio
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Players see their XP.
+      - sli: python_udfs
+        op: "<="
+        target: 0
+        unit: operators
+        why: |
+          A Python UDF is a black box to Catalyst and a round trip per batch of rows to a Python
+          worker on every executor. Built-in functions run in generated JVM code.
+    hints:
+      - |
+        The UDF is a chain of if/elif on two columns. Which built-in function expresses a chain
+        of conditions as a column?
+      - |
+        functions.when(...).when(...).otherwise(...) in the PySpark API reference.
+      - |
+        Replace the UDF call with a when chain that gives the same number for each event type,
+        and check the plan: BatchEvalPython must be gone.
+    review: |
+      Catalyst can optimize, push down, and code-generate built-in expressions, but a Python UDF
+      is opaque: Spark serializes rows to a Python worker and back (BatchEvalPython). Arrow-
+      optimized and pandas UDFs move data in columnar batches and are much faster, but are still
+      a boundary. Use them for logic SQL cannot express, not for if/else.
+
+  - id: L6-2
+    type: mission
+    title: Read only this week
+    points: 30
+    goal: |
+      recent_revenue.py reads the whole season to report one week. bronze.events is partitioned
+      by day of event_time: make Spark read only the week's files.
+    predict: ["L6-2 Prediction"]
+    run:
+      program: recent_revenue.py
+      output: finance.recent_revenue
+      answer: recent_revenue
+      data: *studio
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance closes the week from this table.
+      - sli: input_records
+        op: "<="
+        target: 160000
+        unit: records
+        why: |
+          The week holds about 143,000 rows of the season's 612,000. A filter Spark can hand to
+          Iceberg prunes whole days of files before any row is read.
+    hints:
+      - |
+        Look at the BatchScan line of the plan: its "filters=" part is what Iceberg received.
+        Is the date filter there?
+      - |
+        Iceberg prunes files with filters on the column itself (event_time) compared to
+        constants. A function applied to the column first (date_format) hides it. See "Filter
+        pushdown" in the Iceberg Spark docs.
+      - |
+        Filter on event_time against timestamp literals for the week's start and end (UTC), and
+        check that filters= on the BatchScan line now mentions event_time.
+    review: |
+      Predicate pushdown hands filters to the data source, which uses partition values and
+      file statistics (min/max per column) to skip files entirely. It works for comparisons of
+      the column with constants; wrapping the column in a function the source cannot invert
+      leaves the filter in Spark, after every row was read.
+
+  - id: L6-3
+    type: quiz
+    title: What Catalyst can see
+    points: 10
+    goal: |
+      Answer the questions under "L6-3 Quiz" in NOTES.md in your own words.
+    answer: ["L6-3 Quiz"]
+    review: |
+      Catalyst rewrites plans it understands: it pushes filters toward the source, prunes
+      columns, folds constants, and generates code for whole stages. Anything opaque (a Python
+      UDF, a function hiding a column from the source) stops those rewrites at its boundary.

@@ -305,6 +305,7 @@ func (r *Run) SLIs() map[string]float64 {
 		"exchanges":           0,
 		"result_bytes":        0,
 		"max_plan_operators":  0,
+		"python_udfs":         0,
 	}
 	for _, st := range r.Stages {
 		if st.Attempt > 0 {
@@ -330,6 +331,9 @@ func (r *Run) SLIs() map[string]float64 {
 	}
 	for _, plan := range r.Plans {
 		m["exchanges"] += float64(Count(plan, "Exchange"))
+		for _, op := range pythonOperators {
+			m["python_udfs"] += float64(Count(plan, op))
+		}
 		if n := float64(Operators(plan)); n > m["max_plan_operators"] {
 			m["max_plan_operators"] = n
 		}
@@ -360,6 +364,11 @@ func Count(plan, op string) int {
 	}
 	return n
 }
+
+// pythonOperators run Python code on the executors, row by row or in Arrow
+// batches: every row leaves the JVM for a Python worker and comes back.
+var pythonOperators = []string{"BatchEvalPython", "ArrowEvalPython", "MapInPandas", "MapInArrow",
+	"FlatMapGroupsInPandas", "FlatMapGroupsInArrow", "AggregateInPandas", "WindowInPandas", "FlatMapCoGroupsInPandas"}
 
 // Operators counts the operators of the plan that ran. Query stage
 // wrappers that adaptive execution adds are not operators of the query.

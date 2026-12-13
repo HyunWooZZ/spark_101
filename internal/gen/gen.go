@@ -16,7 +16,7 @@ import (
 
 // Version changes whenever the same Spec would produce different rows; it
 // is part of the hash that tells quest to write the data again.
-const Version = 1
+const Version = 2
 
 // Spec describes one dataset.
 type Spec struct {
@@ -74,6 +74,33 @@ type Event struct {
 	AmountCents *int64
 	ItemID      string // purchases and refunds
 	Country     string
+	// Tier is the player's tier from bronze.players; not a column of
+	// bronze.events, but answers that join the two need it.
+	Tier string
+}
+
+// Tiers of bronze.players, from most to least common.
+var Tiers = []string{"free", "silver", "gold", "whale"}
+
+// TierOf is player number n's tier: 70% free, 20% silver, 8% gold, 2% whale,
+// fixed per player and seed.
+func (s Spec) TierOf(n int) string {
+	switch h := (uint64(n)*2654435761 + s.Seed*40503) % 100; {
+	case h < 70:
+		return Tiers[0]
+	case h < 90:
+		return Tiers[1]
+	case h < 98:
+		return Tiers[2]
+	}
+	return Tiers[3]
+}
+
+// SignupDay is the day player number n signed up: up to a year before the
+// first day of data.
+func (s Spec) SignupDay(n int) time.Time {
+	start, _ := s.start()
+	return start.AddDate(0, 0, -int((uint64(n)*40503+s.Seed)%365)-1)
 }
 
 var countries = []string{"KR", "JP", "US", "DE", "BR", "IN", "FR", "GB"}
@@ -124,6 +151,7 @@ func (s Spec) event(r *rand.Rand, date time.Time, d, i int) Event {
 		PlayerID:  fmt.Sprintf("p%07d", player),
 		EventTime: date.Add(time.Duration(r.Int64N(int64(24*time.Hour/time.Microsecond))) * time.Microsecond),
 		Country:   countries[player%len(countries)],
+		Tier:      s.TierOf(player),
 	}
 	switch x := r.Float64(); {
 	case x < 0.40:

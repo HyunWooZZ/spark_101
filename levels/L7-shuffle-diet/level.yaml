@@ -1,0 +1,86 @@
+id: L7
+act: 2
+title: Shuffle Diet
+book: "Ch. 7 Optimizing and Tuning Spark Applications"
+guide: docs/levels/L7-shuffle-diet.md
+notes: NOTES.md
+
+sla: |
+  Finance wants finance.tier_revenue (tier, revenue_cents, purchases): paid revenue by the
+  player's tier from bronze.players, under L1's rules. The job shares executors' disks and
+  network with every other team's jobs: the bytes it shuffles are everyone's bytes.
+
+quests:
+  - id: L7-1
+    type: mission
+    title: Revenue by tier
+    points: 30
+    goal: |
+      tier_revenue.py is correct, and shuffles the whole event table twice to report four rows.
+      Make it shuffle a fraction of that.
+    predict: ["L7-1 Prediction"]
+    answer: ["L7-1 Observation"]
+    run:
+      program: tier_revenue.py
+      output: finance.tier_revenue
+      answer: tier_revenue
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance plans tier pricing from this table.
+      - sli: shuffle_write_bytes
+        op: "<="
+        target: 8388608
+        unit: bytes
+        why: |
+          Only paid purchases matter, about 15% of the rows, and only three of their columns. A
+          shuffle should carry those, not the whole table.
+    hints:
+      - |
+        Read the plan: what does each Exchange carry (rows and columns), and is each one needed?
+        The SQL tab of the Spark UI shows "shuffle bytes written" per Exchange.
+      - |
+        Catalyst pushes a filter down past many operators, but not past a deduplication on
+        another column: it cannot know the duplicates are identical. And a round-robin
+        repartition() before an aggregation only adds a shuffle.
+      - |
+        Remove the repartition, filter paid purchases before deduplicating, and join the small
+        players table where the data is already small.
+    review: |
+      Every Exchange writes its input to local disk and sends it over the network. The cheapest
+      shuffle is the one that does not happen (a needless repartition); the next cheapest carries
+      fewer rows (filter first) and fewer columns (select early, though Catalyst prunes many on
+      its own). Small dimension tables join by broadcast, without shuffling the large side.
+
+  - id: L7-2
+    type: quiz
+    title: Act 2 quiz
+    points: 10
+    goal: |
+      Answer the questions under "L7-2 Quiz" in NOTES.md in your own words.
+    answer: ["L7-2 Quiz"]
+    review: |
+      A shuffle has a map side (partition and write blocks to local disk), a fetch (reducers
+      pull their blocks over the network), and a reduce side. spark.sql.shuffle.partitions sets
+      the reducers when adaptive execution does not; Act 3 lets AQE choose.
+
+  - id: L7-3
+    type: story
+    title: Act 2 story
+    points: 20
+    goal: |
+      Under "L7-3 Story" in NOTES.md, tell one Act 2 fix as an interview answer (situation, task,
+      action, result), with the plan or the numbers from record/history.jsonl.
+    answer: ["L7-3 Story"]
+    review: |
+      Plan-level stories land well in interviews: "the plan showed five Exchanges; two were
+      needed; here is why the others were there and what removing them saved."

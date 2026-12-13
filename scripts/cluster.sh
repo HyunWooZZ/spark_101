@@ -57,7 +57,7 @@ up() {
   image_file=$(mktemp)
   # Without the ERR trap: it belongs to this shell, which reports a failed
   # build itself (wait, below); in the background job it fired on its own.
-  (trap - ERR; lab_image spark 1300) >"$image_file" &
+  (trap - ERR; lab_image spark 1600) >"$image_file" &
   build_pid=$!
 
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
@@ -194,7 +194,7 @@ start_lakehouse() {
 # rendered manifest's hash, kept as an annotation, tells.
 start_connect() {
   local image="${1:-}" manifest hash current
-  [[ -n "$image" ]] || image=$(lab_image spark 1300)
+  [[ -n "$image" ]] || image=$(lab_image spark 1600)
   # A file, not a pipe: kubectl_apply may have to apply it more than once.
   manifest=$(mktemp)
   sed -e "s|IMAGE|$image|" -e "s|HOST_GID|$(id -g)|" "$ROOT/k8s/spark-connect.yaml" >"$manifest"
@@ -238,13 +238,29 @@ restart_connect() {
 # prints its name. The tag is a hash of the build files, so an edited
 # Dockerfile gets a new image and an unchanged one is neither rebuilt nor
 # loaded again. mb is the first build's download, for the message.
+#
+# With QUEST_REGISTRY set (CI), the image is pulled from
+# $QUEST_REGISTRY/spark-quest-<name>:<tag> when it exists there, and with
+# QUEST_REGISTRY_PUSH=1 a fresh build is pushed for the next job: a build
+# costs minutes, a pull seconds.
 lab_image() {
-  local tag image
+  local tag image remote
   tag=$(cat "$ROOT/k8s/$1"/* | sha256sum | cut -c1-12)
   image="spark-quest/$1:$tag"
   if ! docker image inspect "$image" >/dev/null 2>&1; then
-    echo "Building $image (the first build downloads about $2 MB)..." >&2
-    docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
+    remote="${QUEST_REGISTRY:+$QUEST_REGISTRY/spark-quest-$1:$tag}"
+    if [[ -n "$remote" ]] && docker pull -q "$remote" >/dev/null 2>&1; then
+      echo "Pulled $remote" >&2
+      docker tag "$remote" "$image"
+    else
+      echo "Building $image (the first build downloads about $2 MB)..." >&2
+      DOCKER_BUILDKIT=1 docker build -q -t "$image" "$ROOT/k8s/$1" >/dev/null
+      if [[ -n "$remote" && "${QUEST_REGISTRY_PUSH:-}" == 1 ]]; then
+        docker tag "$image" "$remote"
+        docker push -q "$remote" >/dev/null 2>&1 && echo "Pushed $remote" >&2 \
+          || echo "Could not push $remote (fine: the next job builds it again)" >&2
+      fi
+    fi
   fi
   if ! docker exec "k3d-$CLUSTER-server-0" crictl inspecti "docker.io/$image" >/dev/null 2>&1; then
     k3d image import "$image" -c "$CLUSTER" >&2

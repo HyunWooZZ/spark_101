@@ -1,10 +1,12 @@
 # Python environment for learner programs and the lab's smoke test. Learner
 # code is a Spark Connect client: the thin pyspark-client package, no JVM.
-# It matches the server's Spark version (k8s/spark-connect.yaml).
+# It matches the server's Spark version (k8s/spark-connect.yaml), and Python
+# matches the executors' minor version (3.10, k8s/spark/Dockerfile): Python
+# UDFs are pickled here and run there.
 [project]
 name = "spark-quest"
 version = "0.1.0"
-requires-python = ">=3.13"
+requires-python = "==3.10.*"
 dependencies = [
   "pyspark-client==4.1.4",
 ]

@@ -26,6 +26,16 @@ on:
         description: "Level directories to play (space-separated); empty plays all"
         required: false
 
+# The lab image goes to GHCR by content hash: jobs pull instead of building
+# it (scripts/cluster.sh, lab_image).
+permissions:
+  contents: read
+  packages: write
+
+env:
+  QUEST_REGISTRY: ghcr.io/hyunwoozz
+  QUEST_REGISTRY_PUSH: "1"
+
 concurrency:
   group: levels-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -102,6 +112,9 @@ jobs:
 
       - name: Watch memory
         run: nohup scripts/ci-watch.sh >/dev/null 2>&1 &
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Start cluster
         run: |
