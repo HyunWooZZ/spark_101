@@ -1,0 +1,16 @@
+# Live ops' backfill. quest renames it, points it at backfill.py, and adds
+# what the platform gives every team. Quota: 3 GiB of memory, 4 pods.
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata:
+  name: backfill
+spec:
+  sparkConf:
+    spark.driver.memory: "512m"
+    spark.driver.cores: "1"
+    spark.kubernetes.driver.request.cores: "250m"
+    spark.executor.memory: "512m"
+    spark.executor.cores: "1"
+    spark.kubernetes.executor.request.cores: "250m"
+    # TODO: Two executors from start to finish, waiting included.
+    spark.executor.instances: "2"

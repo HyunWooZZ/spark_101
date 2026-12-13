@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +46,7 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 		sli = map[string]float64{"completed": 1}
 	} else {
 		switch q.Run.Kind {
-		case "", "report":
+		case "", "report", "sparkapp":
 			sli, err = r.report(ctx, l, q)
 		default:
 			err = fmt.Errorf("%s: unknown run kind %q", q.ID, q.Run.Kind)
@@ -116,8 +117,13 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 	}
 	wctx, stopWatch := context.WithCancel(ctx)
 	go ph.watch(wctx)
-	r.printf("▶️  Running %s (Spark Connect tag %s)\n", rel(r.Root, filepath.Join(l.dir, run.Program)), tag)
-	ok := r.program(ctx, l, run, tag, ph.dir)
+	var ok bool
+	if run.Kind == "sparkapp" {
+		ok = r.app(ctx, l, run, tag)
+	} else {
+		r.printf("▶️  Running %s (Spark Connect tag %s)\n", rel(r.Root, filepath.Join(l.dir, run.Program)), tag)
+		ok = r.program(ctx, l, run, tag, ph.dir)
+	}
 	stopWatch()
 	if err := ph.error(); err != nil {
 		return nil, err
@@ -133,15 +139,18 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 			r.printf("\n❌ The program never reached a phase where quest injects a failure. Keep the studio.phase(...) calls of the starter code.\n")
 		}
 	}
-	sli["output_files"] = 0
+	sli["output_files"], sli["output_snapshots"] = 0, 0
 	for _, g := range gs {
 		sli["wrong_rows"] += r.compare(ctx, cat, g.Table, g.ans, g.want())
 		if n, err := lake.Files(ctx, cat, g.Table); err == nil {
 			sli["output_files"] += float64(n)
 		}
+		if n, err := lake.Snapshots(ctx, cat, g.Table); err == nil {
+			sli["output_snapshots"] += float64(n)
+		}
 	}
 
-	er, err := r.eventLog(ctx, tag)
+	er, err := r.eventLog(ctx, tag, sessions(ph.dir)...)
 	if err != nil {
 		r.printf("\n⚠️  Reading the event log: %v\n", err)
 	} else {
@@ -150,6 +159,9 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		}
 		for k, v := range er.SLIs() {
 			sli[k] = v
+		}
+		if run.Kind != "sparkapp" {
+			r.cancelLeftovers(ctx, er)
 		}
 	}
 	return sli, nil
@@ -230,19 +242,15 @@ func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag, phaseDir 
 // eventLog reads the run's jobs from Spark's event logs. The server writes
 // them as events arrive, but a job's end can land a moment after the
 // client returns, so it waits up to 15 seconds for every job to end.
-func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error) {
+func (r *Runner) eventLog(ctx context.Context, tag string, sessions ...string) (*eventlog.Run, error) {
 	dir := filepath.Join(r.Root, ".quest", "spark-events")
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		run, err := eventlog.Read(dir, tag)
+		run, err := eventlog.Read(dir, tag, sessions...)
 		if err != nil {
 			return nil, err
 		}
-		ended := true
-		for _, j := range run.Jobs {
-			ended = ended && j.Ended
-		}
-		if ended || time.Now().After(deadline) {
+		if len(run.Running()) == 0 || time.Now().After(deadline) {
 			return run, nil
 		}
 		select {
@@ -250,6 +258,55 @@ func (r *Runner) eventLog(ctx context.Context, tag string) (*eventlog.Run, error
 			return run, ctx.Err()
 		case <-time.After(time.Second):
 		}
+	}
+}
+
+// sessions reads the Connect session IDs studio.session() recorded.
+func sessions(dir string) []string {
+	b, err := os.ReadFile(filepath.Join(dir, "sessions"))
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(b))
+}
+
+// cancelLeftovers cancels the jobs a program left running on the shared
+// server (graded as jobs_unfinished first), through the Spark UI, so they
+// do not slow down the next run.
+func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
+	n := 0
+	client := &http.Client{Timeout: 5 * time.Second}
+	for _, j := range er.Running() {
+		url := fmt.Sprintf("http://%s/jobs/job/kill/?id=%d", UIAddr, j.ID)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+		if err != nil {
+			continue
+		}
+		if resp, err := client.Do(req); err == nil {
+			resp.Body.Close()
+			n++
+		}
+	}
+	if n == 0 {
+		return
+	}
+	r.printf("\n🧹 Your program left %d jobs running on the shared server; quest cancelled them.\n", n)
+	// A job that does not end is still everyone's problem: as a last
+	// resort, restart the server.
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		left, err := eventlog.Read(filepath.Join(r.Root, ".quest", "spark-events"), er.Tag, er.Sessions...)
+		if err != nil {
+			break
+		}
+		if len(left.Running()) == 0 {
+			return
+		}
+	}
+	r.printf("   They did not stop; restarting the Spark Connect server.\n")
+	if err := crash(ctx, "quest-role=connect-server"); err == nil {
+		_ = ensureServer(ctx, r.printf)
 	}
 }
 

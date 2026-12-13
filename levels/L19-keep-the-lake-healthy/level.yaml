@@ -1,0 +1,85 @@
+id: L19
+act: 5
+title: Keep the Lake Healthy
+book: "Ch. 9 Building Reliable Data Lakes"
+guide: docs/levels/L19-keep-the-lake-healthy.md
+notes: NOTES.md
+
+sla: |
+  silver.events_live is written by another team's ingest, one commit per day, a few small files
+  each (it is not yours to change). You own its maintenance: every event once, partitioned by
+  day, in about one file per day, and no history kept beyond the latest snapshot: storage pays
+  for every snapshot's files until they expire.
+
+quests:
+  - id: L19-1
+    type: mission
+    title: Maintenance window
+    points: 30
+    goal: |
+      maintain.py runs the ingest (leave it as it is) and then does nothing about what it left
+      behind. Add the maintenance: compact the files, and expire the history.
+    predict: ["L19-1 Prediction"]
+    answer: ["L19-1 Observation"]
+    run:
+      program: maintain.py
+      output: silver.events_live
+      answer: silver_events
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 8m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Every team reads it.
+      - sli: output_files
+        op: "<="
+        target: 30
+        unit: files
+        why: About one file per day for thirty days.
+      - sli: output_snapshots
+        op: "<="
+        target: 1
+        unit: snapshots
+        why: |
+          Each snapshot pins the files it references. Compaction writes new files; until the old
+          snapshots expire, the old files stay too.
+    hints:
+      - |
+        Iceberg's maintenance runs as Spark procedures: CALL lake.system.<procedure>(...). Which
+        ones rewrite data files, and which ones forget old snapshots? See "Spark Procedures" in
+        the Iceberg docs.
+      - |
+        rewrite_data_files(table => 'silver.events_live', options => map('min-input-files', '2'))
+        compacts each day's files; expire_snapshots(table => ..., older_than => ..., retain_last
+        => 1) drops the history. The default older_than is five days ago: pass the current time.
+      - |
+        After compaction, call expire_snapshots with older_than => TIMESTAMP '<now>' (build it in
+        Python) and retain_last => 1. rewrite_manifests is a good third step.
+    review: |
+      Small files come from frequent commits (streaming, hourly ingest); compaction rewrites them
+      into fewer, larger ones, optionally sorted (strategy => 'sort') for better skipping. Each
+      commit is a snapshot that keeps its files reachable for time travel; expire_snapshots
+      bounds that history and deletes files no snapshot references. rewrite_manifests and
+      remove_orphan_files complete the routine; production runs them on a schedule, and handles
+      commit conflicts with concurrent writers by retrying (or partial-progress compaction).
+
+  - id: L19-2
+    type: story
+    title: Act 5 story
+    points: 20
+    goal: |
+      Under "L19-2 Story" in NOTES.md, tell one Act 5 decision as an interview answer (situation,
+      task, action, result): a quota, a release of idle executors, an interrupted query, a
+      checkpoint, or a maintenance routine, with numbers from record/history.jsonl.
+    answer: ["L19-2 Story"]
+    review: |
+      Platform interviews probe ownership: what you enforced for every team, what it cost, and how
+      you knew it worked.

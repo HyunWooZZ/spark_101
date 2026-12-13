@@ -50,17 +50,19 @@ Every team reads the lake now. Its layout decides what each query reads, and the
 
 The memory model (execution vs storage memory, spill, `memoryOverhead`, OutOfMemoryError vs OOMKilled) moved to L15, where the platform owner sizes executor pods: at the lab's data size it only shows when quest shrinks the pods.
 
-## Act 5 · Platform owner: Spark on Kubernetes (planned)
+## Act 5 · Platform owner: Spark on Kubernetes (group G5, in progress)
 
-Every team now uses your Spark platform. You own the Kubernetes resources, the shared Connect servers, and the bill.
+Every team now uses your Spark platform. You own the Kubernetes resources, the shared Connect server, the quotas, and the bill.
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L15 Your Own Cluster | Ch. 1, 7, 12 | `spark-submit --master k8s://` by hand, then the operator: `SparkApp` and `SparkCluster`, pod templates, requests and limits, the memory model and `memoryOverhead` (OutOfMemoryError vs OOMKilled), service accounts and RBAC; cluster managers compared (🧠) | A node is drained while your job runs |
-| L16 One Server, Many Teams | (after the book) | Multi-tenant Spark Connect: session isolation, per-session config and artifacts, operation tags and `interruptTag`, fair scheduler pools, the Connect REST API (after the Spark 4.3 upgrade); one server per tenant vs shared, with ResourceQuotas | A noisy neighbor session launches a runaway query while finance's report must meet its SLA |
-| L17 Elastic Executors | Ch. 7 | Dynamic allocation on Kubernetes, shuffle tracking, decommissioning, executor-minutes as cost | Traffic waves: SLOs on both finish time budget and executor-minutes |
-| L18 Streaming the Topics | Ch. 8 | Structured Streaming from Kafka Quest's topics into Iceberg, watermarks, state stores (RocksDB), `transformWithState`, checkpoints on RustFS, exactly-once sinks, real-time mode | The driver pod is killed and late events arrive: no lost or duplicated rows |
-| L19 Keep the Lake Healthy | Ch. 9 | Iceberg maintenance with Spark procedures (`rewrite_data_files`, `expire_snapshots`, `rewrite_manifests`), scheduled jobs; 🗺️ platform design: Apache vs Kubeflow operator, Connect JDBC and Scala clients, managed serverless Spark | Streaming writes keep committing small files while compaction runs (commit conflicts) |
+| [L15 Your Own Cluster](levels/L15-your-own-cluster.md) | Ch. 1, 7 | `SparkApplication` and the operator, driver and executor pods, the memory model and `memoryOverhead` (OutOfMemoryError vs OOMKilled), ResourceQuotas; cluster managers compared (🧠) | (none: fit finance's application into its namespace's quota) |
+| [L16 One Server, Many Teams](levels/L16-one-server-many-teams.md) | (after the book) | What a Connect session isolates and what it does not, operation tags, `interruptTag`, fair pools vs a server per team (`jobs_unfinished`) | (none: an exploration that must not outlive its report) |
+| [L17 Elastic Executors](levels/L17-elastic-executors.md) | Ch. 7 | Dynamic allocation on Kubernetes, shuffle tracking and its timeout, decommissioning, executor time as cost (`executors_released`) | (none: give executors back while the job waits) |
+| [L18 Streaming the Season](levels/L18-streaming-the-season.md) | Ch. 8 | Structured Streaming over Iceberg snapshots via Connect, checkpoints, replayed batches, idempotent sinks (`MERGE` in `foreachBatch`), state and watermarks (🧠) | The Connect server restarts mid-stream: every purchase exactly once |
+| [L19 Keep the Lake Healthy](levels/L19-keep-the-lake-healthy.md) | Ch. 9 | Iceberg maintenance procedures: `rewrite_data_files`, `expire_snapshots`, `rewrite_manifests` (`output_files`, `output_snapshots`); Act 5 story | (none: a maintenance window for another team's table) |
+
+Act 5's batch levels (L15, L17) use quest's `sparkapp` run kind: quest submits your `SparkApplication` to the `team-finance` namespace (a 3 GiB, 4-pod ResourceQuota), adding the image, the catalog, the event log, and your code, as a platform's admission policy would.
 
 ## Final raid
 

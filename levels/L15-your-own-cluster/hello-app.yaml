@@ -1,0 +1,16 @@
+# Your first SparkApplication. quest renames it, points it at hello.py, and
+# adds what the platform gives every team (the image, the lake's catalog,
+# the event log). You decide the rest.
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata:
+  name: hello
+spec:
+  sparkConf:
+    spark.driver.memory: "512m"
+    spark.driver.cores: "1"
+    spark.kubernetes.driver.request.cores: "250m"
+    spark.executor.instances: "1"
+    spark.executor.memory: "512m"
+    spark.executor.cores: "1"
+    spark.kubernetes.executor.request.cores: "250m"

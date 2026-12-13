@@ -1,0 +1,78 @@
+id: L16
+act: 5
+title: One Server, Many Teams
+book: "(after the book) Spark Connect: sessions, tags, interruption"
+guide: docs/levels/L16-one-server-many-teams.md
+notes: NOTES.md
+
+sla: |
+  Every team shares the Connect server. Finance's nightly report writes finance.daily_revenue
+  under L1's rules, and starts an exploratory query beside it that has no business running
+  longer than the report. When the job exits, nothing it started may still be running on the
+  shared server.
+
+quests:
+  - id: L16-1
+    type: mission
+    title: Leave nothing running
+    points: 30
+    goal: |
+      report.py starts an exploratory query in a background thread, writes the report, and
+      exits: "the query stops when we exit". It does not: the server keeps running it for
+      everyone else to wait on. Stop it when the report is done, and only it.
+    predict: ["L16-1 Prediction"]
+    answer: ["L16-1 Observation"]
+    run:
+      program: report.py
+      output: finance.daily_revenue
+      answer: daily_revenue
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+      timeout: 4m
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Finance closes the books from this table.
+      - sli: jobs_unfinished
+        op: "<="
+        target: 0
+        unit: jobs
+        why: |
+          A query the client abandoned keeps the shared executors busy until the server notices
+          the session is gone, minutes later. Every other team's jobs wait behind it.
+    hints:
+      - |
+        Where does a Spark Connect query run, and what happens on the server when the client
+        process exits? Watch the Jobs tab of the Spark UI after the program ended.
+      - |
+        Spark Connect sessions can tag operations and interrupt them by tag:
+        SparkSession.addTag, interruptTag, interruptAll, interruptOperation. Tags are per
+        thread. See the PySpark API reference.
+      - |
+        In the exploration thread, spark.addTag("exploration") before the query; in the main
+        thread, spark.interruptTag("exploration") once the report is written.
+    review: |
+      A Connect client sends plans; the server executes them and keeps executing them when the
+      client disappears, until the operation is interrupted or the session expires. Tags label a
+      thread's operations, so one job can stop exactly what it started (interruptTag) without
+      touching other work in the same session, let alone other sessions. interruptAll stops all of
+      a session's operations; releasing the session (spark.stop()) ends it entirely.
+
+  - id: L16-2
+    type: quiz
+    title: Sharing a server
+    points: 10
+    goal: |
+      Answer the questions under "L16-2 Quiz" in NOTES.md in your own words.
+    answer: ["L16-2 Quiz"]
+    review: |
+      A shared Connect server isolates sessions (views, settings, artifacts) but not resources:
+      every session's jobs share the same executors. Fair scheduler pools, per-team servers, and
+      Kubernetes quotas are the platform's levers.

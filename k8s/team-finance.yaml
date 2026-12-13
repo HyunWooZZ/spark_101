@@ -1,0 +1,23 @@
+# Act 5's tenant: finance submits its own SparkApplications here, and the
+# platform (you) bounds what they may use. The operator watches this
+# namespace and renders its service account and role binding
+# (k8s/spark-operator/values.yaml).
+#
+# Spark asks Kubernetes for every pod's memory as spark.*.memory plus the
+# memory overhead (max(10%, 384 MiB) unless set), as both request and limit,
+# so the quota counts the overhead too.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-finance
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: finance-quota
+  namespace: team-finance
+spec:
+  hard:
+    requests.memory: 3Gi
+    limits.memory: 3Gi
+    pods: "4"

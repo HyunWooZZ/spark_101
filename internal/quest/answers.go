@@ -314,6 +314,18 @@ var answers = map[string]answer{
 			}
 		},
 	},
+	// Paid purchases, one row per event: what a streaming copy of them must
+	// hold, each exactly once.
+	"paid_events": {
+		keys:   []string{"event_id"},
+		values: []string{"amount_cents"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			if !gen.Paid(e) {
+				return "", nil, false
+			}
+			return e.EventID, []int64{*e.AmountCents}, true
+		}, 1),
+	},
 }
 
 // FlaggedPlayers are the accounts trust and safety looks up (L11).

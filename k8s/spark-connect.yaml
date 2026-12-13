@@ -75,17 +75,31 @@ spec:
         securityContext:
           runAsUser: 185
           runAsGroup: HOST_GID
+        # Streaming checkpoints (L18) must outlive the driver pod: a
+        # directory on the node, opened to Spark's user once.
+        initContainers:
+          - name: checkpoints
+            image: busybox:1.37.0
+            command: [sh, -c, "chmod 777 /var/spark-checkpoints"]
+            securityContext: {runAsUser: 0, runAsGroup: 0}
+            volumeMounts:
+              - {name: spark-checkpoints, mountPath: /var/spark-checkpoints}
         containers:
           - name: spark-kubernetes-driver
             env:
               - {name: AWS_REGION, value: us-east-1}
             volumeMounts:
               - {name: spark-events, mountPath: /var/spark-events}
+              - {name: spark-checkpoints, mountPath: /var/spark-checkpoints}
         volumes:
           - name: spark-events
             hostPath:
               path: /var/spark-events
               type: Directory
+          - name: spark-checkpoints
+            hostPath:
+              path: /var/lib/spark-quest/checkpoints
+              type: DirectoryOrCreate
   executorSpec:
     podTemplateSpec:
       spec:

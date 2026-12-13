@@ -32,10 +32,7 @@ up() {
     # Host networking: NodePorts open directly on this machine's localhost,
     # with no Docker port proxy that accepts connections for a dead pod.
     # Linux only (Codespaces, GitHub Actions).
-    local registries extra=()
-    registries=$(registry_config)
-    [[ -z "$registries" ]] || extra=(--registry-config "$registries")
-    k3d cluster create "$CLUSTER" "${extra[@]}" \
+    k3d cluster create "$CLUSTER" --registry-config "$(registry_config)" \
       --network host \
       --no-lb \
       --volume "$EVENTS:/var/spark-events@server:0" \
@@ -64,8 +61,11 @@ up() {
   build_pid=$!
 
   kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  # Act 5's tenant namespace, before the operator: its chart renders a
+  # service account there.
+  kubectl_apply --own-namespaces -f "$ROOT/k8s/team-finance.yaml" >/dev/null
   # Applied together so their images pull in parallel; waited for in order.
-  kubectl_apply --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
+  kubectl_apply --own-namespaces --server-side -f "$ROOT/k8s/spark-operator.yaml" >/dev/null
   kubectl_apply -f "$ROOT/k8s/postgres.yaml" -f "$ROOT/k8s/rustfs.yaml" >/dev/null
   kubectl -n "$NS" rollout status deployment/postgres --timeout=600s
   echo "PostgreSQL is ready: postgres://studio:studio@localhost:30432/studio"
@@ -115,10 +115,17 @@ diagnose() {
 # kubectl_apply applies manifests, retrying while the API server settles: in
 # CI, right after k3d starts, it can still refuse the OpenAPI download that
 # apply validates against.
+#
+# --own-namespaces: the manifests name every object's namespace (the operator
+# and team-finance span two), so none is imposed.
 kubectl_apply() {
-  local attempt
+  local attempt ns=(-n "$NS")
+  if [[ "${1:-}" == --own-namespaces ]]; then
+    ns=()
+    shift
+  fi
   for attempt in 1 2 3; do
-    kubectl -n "$NS" apply "$@" && return 0
+    kubectl "${ns[@]}" apply "$@" && return 0
     echo "kubectl apply failed (attempt $attempt); waiting for the API server" >&2
     wait_for_api
     sleep 5
@@ -284,22 +291,31 @@ lab_image() {
   echo "$image"
 }
 
-# registry_config writes k3s's registries.yaml with the CI registry's
-# credentials, for k3d to put into the node at creation, and prints its path
-# (nothing when not in CI).
+# registry_config writes k3s's registries.yaml, for k3d to put into the node
+# at creation, and prints its path. Docker Hub pulls go through Google's
+# public mirror first: anonymous Docker Hub pulls are rate limited, and six
+# parallel CI jobs hit the limit (429, 2026-12-13). In CI it also holds the
+# GHCR credentials for the lab image.
 registry_config() {
-  [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]] || return 0
   local file="$ROOT/.quest/registries.yaml"
   mkdir -p "$(dirname "$file")"
   (
     umask 077
     cat >"$file" <<YAML
+mirrors:
+  docker.io:
+    endpoint:
+      - "https://mirror.gcr.io"
+YAML
+    if [[ -n "${QUEST_REGISTRY:-}" && -n "${QUEST_REGISTRY_TOKEN:-}" ]]; then
+      cat >>"$file" <<YAML
 configs:
   "${QUEST_REGISTRY%%/*}":
     auth:
       username: "${QUEST_REGISTRY_USER:-quest}"
       password: "${QUEST_REGISTRY_TOKEN}"
 YAML
+    fi
   )
   echo "$file"
 }

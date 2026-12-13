@@ -18,17 +18,30 @@ import (
 
 // Run is everything one tagged run did.
 type Run struct {
-	Jobs []Job
-	// Stages by "id.attempt"; only stages of the run's jobs.
+	Tag      string   // the tag the run's jobs carry
+	Sessions []string // the run's Connect session IDs
+	Jobs     []Job
+	// ExecutorsReleased counts executors the application removed before
+	// its last tagged job started (dynamic allocation giving them back),
+	// in applications that ran tagged jobs.
+	ExecutorsReleased int
+	// live holds the applications whose jobs can still be running: of the
+	// attempts of one application (by name), the one that started last. A
+	// killed Connect server's jobs never get an end event.
+	live   map[int]bool
+	latest map[string]app // by application name
+	// Stages by "app/id.attempt"; only stages of the run's jobs.
 	Stages map[string]*Stage
 	// Plans are the physical plans of the SQL executions the run's jobs
-	// belong to, by execution ID.
-	Plans map[int64]string
+	// belong to, by "app/execution ID".
+	Plans map[string]string
 }
 
 type Job struct {
 	ID          int64
+	App         int   // index of the application's log
 	ExecutionID int64 // -1 when the job is not part of a SQL execution
+	Submitted   int64 // submission time, ms since the epoch
 	StageIDs    []int64
 	Ended       bool
 	Succeeded   bool
@@ -57,45 +70,81 @@ type Task struct {
 
 // Read parses every event log under dir (rolling logs are directories of
 // numbered files) and keeps what belongs to jobs whose tags include
-// "_Tag_<tag>", the form Spark Connect gives a session's tags.
-func Read(dir, tag string) (*Run, error) {
-	files, err := logFiles(dir)
+// "_Tag_<tag>", the form Spark Connect gives a session's tags, or the tag
+// itself, as a batch application's SparkContext.addJobTag sets it. Jobs of
+// the given Connect sessions belong to the run too, whatever their thread:
+// tags are per thread, sessions are not.
+//
+// Job, stage, and execution IDs start at 0 in every application (and in
+// every attempt of the Connect server), so each log is parsed on its own.
+func Read(dir, tag string, sessions ...string) (*Run, error) {
+	apps, err := logFiles(dir)
 	if err != nil {
 		return nil, err
 	}
-	p := parser{
-		suffix: "_Tag_" + tag,
-		run:    &Run{Stages: map[string]*Stage{}, Plans: map[int64]string{}},
-		stages: map[int64]bool{},
-		plans:  map[int64]string{},
-		jobs:   map[int64]int{},
-	}
-	for _, f := range files {
-		if err := p.file(f); err != nil {
-			return nil, fmt.Errorf("%s: %w", f, err)
+	run := &Run{Tag: tag, Sessions: sessions, Stages: map[string]*Stage{}, Plans: map[string]string{}, latest: map[string]app{}}
+	for i, files := range apps {
+		p := parser{
+			app:    i,
+			tag:    tag,
+			suffix: "_Tag_" + tag,
+			ops:    operationTags(sessions),
+			run:    run,
+			stages: map[int64]bool{},
+			plans:  map[int64]string{},
+			jobs:   map[int64]int{},
+		}
+		for _, f := range files {
+			if err := p.file(f); err != nil {
+				return nil, fmt.Errorf("%s: %w", f, err)
+			}
+		}
+		p.finish()
+		if cur, ok := run.latest[p.name]; !ok || p.start >= cur.start {
+			run.latest[p.name] = app{i, p.start}
 		}
 	}
-	for _, j := range p.run.Jobs {
-		if plan, ok := p.plans[j.ExecutionID]; ok {
-			p.run.Plans[j.ExecutionID] = plan
-		}
+	run.live = map[int]bool{}
+	for _, a := range run.latest {
+		run.live[a.index] = true
 	}
-	return p.run, nil
+	return run, nil
 }
 
-// logFiles lists event log files in the order Spark wrote them: rolling
-// directories (eventlog_v2_<app>/events_<n>_<app>) by n, and single files.
-func logFiles(dir string) ([]string, error) {
+// finish keeps the plans of the application's tagged jobs, and counts the
+// executors it released while they still had work coming.
+func (p *parser) finish() {
+	if len(p.jobs) == 0 {
+		return
+	}
+	var last int64
+	for _, j := range p.run.Jobs[p.first:] {
+		if plan, ok := p.plans[j.ExecutionID]; ok {
+			p.run.Plans[fmt.Sprintf("%d/%d", p.app, j.ExecutionID)] = plan
+		}
+		last = max(last, j.Submitted)
+	}
+	for _, t := range p.removed {
+		if t < last {
+			p.run.ExecutorsReleased++
+		}
+	}
+}
+
+// logFiles lists each application's event log files in the order Spark
+// wrote them: rolling directories (eventlog_v2_<app>/events_<n>_<app>) by
+// n, and single files.
+func logFiles(dir string) ([][]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out [][]string
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
 			if !strings.HasPrefix(e.Name(), ".") {
-				out = append(out, path)
+				out = append(out, []string{path})
 			}
 			continue
 		}
@@ -110,7 +159,9 @@ func logFiles(dir string) ([]string, error) {
 			}
 		}
 		sort.Slice(events, func(i, j int) bool { return seq(events[i]) < seq(events[j]) })
-		out = append(out, events...)
+		if len(events) > 0 {
+			out = append(out, events)
+		}
 	}
 	return out, nil
 }
@@ -126,11 +177,18 @@ func seq(path string) int {
 }
 
 type parser struct {
-	suffix string
-	run    *Run
-	stages map[int64]bool   // stage IDs of the run's jobs
-	plans  map[int64]string // every SQL execution's plan, by ID
-	jobs   map[int64]int    // job ID -> index in run.Jobs
+	app     int // index of the application's log, for keys across logs
+	first   int // index in run.Jobs of this application's first job
+	removed []int64
+	start   int64  // the application's start time
+	name    string // the application's name
+	tag     string
+	suffix  string
+	ops     []string // "_Session_<id>_Operation_" of the run's sessions
+	run     *Run
+	stages  map[int64]bool   // stage IDs of the run's jobs
+	plans   map[int64]string // every SQL execution's plan, by ID
+	jobs    map[int64]int    // job ID -> index in run.Jobs
 }
 
 // event holds the fields of the listener events the referee uses (Spark's
@@ -145,6 +203,10 @@ type event struct {
 	JobResult  *struct {
 		Result string `json:"Result"`
 	} `json:"Job Result"`
+
+	SubmissionTime int64  `json:"Submission Time"`
+	AppName        string `json:"App Name"`
+	Timestamp      int64  `json:"Timestamp"`
 
 	// SparkListenerTaskEnd
 	StageID      *int64 `json:"Stage ID"`
@@ -211,7 +273,7 @@ func (p *parser) file(path string) error {
 
 func relevant(line []byte) bool {
 	s := string(line[:min(len(line), 120)])
-	for _, k := range []string{"SparkListenerJobStart", "SparkListenerJobEnd", "SparkListenerTaskEnd",
+	for _, k := range []string{"SparkListenerJobStart", "SparkListenerJobEnd", "SparkListenerTaskEnd", "SparkListenerExecutorRemoved", "SparkListenerApplicationStart",
 		"SparkListenerStageSubmitted", "SparkListenerSQLExecutionStart", "SparkListenerSQLAdaptiveExecutionUpdate"} {
 		if strings.Contains(s, k) {
 			return true
@@ -236,11 +298,20 @@ func (p *parser) event(e *event) {
 		if v, err := strconv.ParseInt(e.Properties["spark.sql.execution.id"], 10, 64); err == nil {
 			exec = v
 		}
+		if len(p.jobs) == 0 {
+			p.first = len(p.run.Jobs)
+		}
 		p.jobs[*e.JobID] = len(p.run.Jobs)
-		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, ExecutionID: exec, StageIDs: e.StageIDs})
+		p.run.Jobs = append(p.run.Jobs, Job{ID: *e.JobID, App: p.app, ExecutionID: exec, Submitted: e.SubmissionTime, StageIDs: e.StageIDs})
 		for _, s := range e.StageIDs {
 			p.stages[s] = true
 		}
+
+	case e.Event == "SparkListenerApplicationStart":
+		p.start, p.name = e.Timestamp, e.AppName
+
+	case e.Event == "SparkListenerExecutorRemoved":
+		p.removed = append(p.removed, e.Timestamp)
 
 	case e.Event == "SparkListenerJobEnd" && e.JobID != nil:
 		if i, ok := p.jobs[*e.JobID]; ok {
@@ -276,15 +347,32 @@ func (p *parser) event(e *event) {
 
 func (p *parser) tagged(tags string) bool {
 	for _, t := range strings.Split(tags, ",") {
-		if strings.HasSuffix(t, p.suffix) {
+		if t == p.tag || strings.HasSuffix(t, p.suffix) {
 			return true
+		}
+		for _, op := range p.ops {
+			if strings.Contains(t, op) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
+// operationTags are what every operation tag of the sessions contains:
+// SparkConnect_OperationTag_User_<user>_Session_<id>_Operation_<op>.
+func operationTags(sessions []string) []string {
+	var out []string
+	for _, s := range sessions {
+		if s != "" {
+			out = append(out, "_Session_"+s+"_Operation_")
+		}
+	}
+	return out
+}
+
 func (p *parser) stage(id, attempt int64) *Stage {
-	key := fmt.Sprintf("%d.%d", id, attempt)
+	key := fmt.Sprintf("%d/%d.%d", p.app, id, attempt)
 	st, ok := p.run.Stages[key]
 	if !ok {
 		st = &Stage{ID: id, Attempt: attempt}
@@ -293,12 +381,32 @@ func (p *parser) stage(id, attempt int64) *Stage {
 	return st
 }
 
+// app is one application's log and start time.
+type app struct {
+	index int
+	start int64
+}
+
+// Running is the run's jobs still running: those of live applications
+// without an end event.
+func (r *Run) Running() []Job {
+	var out []Job
+	for _, j := range r.Jobs {
+		if !j.Ended && r.live[j.App] {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
 // SLIs measures the run. Durations are wall-clock and only used as a ratio
 // within one stage (skew); everything else is a count Spark reports
 // deterministically.
 func (r *Run) SLIs() map[string]float64 {
 	m := map[string]float64{
 		"jobs":                float64(len(r.Jobs)),
+		"jobs_unfinished":     0,
+		"executors_released":  float64(r.ExecutorsReleased),
 		"tasks":               0,
 		"stages_retried":      0,
 		"tasks_failed":        0,
@@ -315,6 +423,7 @@ func (r *Run) SLIs() map[string]float64 {
 		"sort_merge_joins":    0,
 		"broadcast_joins":     0,
 	}
+	m["jobs_unfinished"] = float64(len(r.Running()))
 	for _, st := range r.Stages {
 		if st.Attempt > 0 {
 			m["stages_retried"]++

@@ -153,6 +153,15 @@ func Files(ctx context.Context, cat *rest.Catalog, name string) (int, error) {
 	return len(tasks), nil
 }
 
+// Snapshots counts the snapshots a table's metadata still tracks.
+func Snapshots(ctx context.Context, cat *rest.Catalog, name string) (int, error) {
+	tbl, err := Load(ctx, cat, name)
+	if err != nil {
+		return 0, err
+	}
+	return len(tbl.Metadata().Snapshots()), nil
+}
+
 func ensureNamespace(ctx context.Context, cat *rest.Catalog, ns table.Identifier) error {
 	ok, err := cat.CheckNamespaceExists(ctx, ns)
 	if err != nil {
