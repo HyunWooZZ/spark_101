@@ -37,7 +37,7 @@ In the Spark UI: Stages tab, a stage's summary metrics, max vs median of "Shuffl
 
 - **Why not lower the skew-join thresholds?** They apply to joins; a window is not a join, and its plan has no join to split.
 - **Why not more shuffle partitions?** All of one key's rows hash to one partition, however many there are.
-- **Why does the job set 1 MB partitions?** Small executors; it also makes AQE keep many partitions at this data size, so skew is visible instead of being hidden by coalescing everything into one.
+- **Why does the job set 128 KB partitions?** Small executors; it also scales the lab down: AQE packs the other partitions up to the target size, so skew shows as the whale's partition against a target. At 64 MB targets the same happens with gigabytes per key.
 
 ## What changed since the book
 
