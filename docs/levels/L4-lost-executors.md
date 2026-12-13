@@ -12,7 +12,16 @@ The game's season leaderboard decays: every night, a player's score keeps 90% of
 
 ### 1. Lineage is both a safety net and a cost
 
-Every DataFrame remembers how it was made: its lineage. Spark uses it to recompute a lost partition from the source, which is why losing an executor rarely loses data. But the lineage is also the plan: after 30 iterations, the plan of the final write contains all 30 days, hundreds of operators. The driver analyzes and optimizes that plan for every action, and with Spark Connect the client sends it over gRPC each time. The referee measures it as `max_plan_operators`.
+Every DataFrame remembers how it was made: its lineage. Spark uses it to recompute a lost partition from the source, which is why losing an executor rarely loses data. But the lineage is also the plan: after 30 iterations, the plan of the final write contains all 30 days. The driver analyzes and optimizes that plan for every action, and with Spark Connect the client sends it over gRPC each time. The referee measures what ran as `max_plan_operators`.
+
+With 30 nested joins, the old job does not even get that far. The analyzer resolves a plan by applying its rules until nothing changes, and gives up after a fixed number of rounds:
+
+```
+Max iterations (100) reached for batch Resolution, please set
+'spark.sql.analyzer.maxIterations' to a larger value.
+```
+
+Raising the limit hides the problem: every action would spend longer in the analyzer, and the next season is longer. Cutting the lineage fixes it.
 
 ### 2. Three ways to cut the lineage
 
