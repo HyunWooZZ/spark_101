@@ -45,6 +45,16 @@ for src in $(images | grep -v '^IMAGE$' | sort -u); do
     echo "mirrored  $src"
   else
     echo "copying   $src -> $dst"
-    crane copy "$src" "$dst"
+    # Parallel CI jobs copy the same image at once; a PUT that loses the
+    # race fails although the image arrives. Done is done, whoever did it.
+    for attempt in 1 2 3; do
+      crane copy "$src" "$dst" && break
+      crane digest "$dst" >/dev/null 2>&1 && break
+      if (( attempt == 3 )); then
+        echo "could not mirror $src" >&2
+        exit 1
+      fi
+      sleep $((attempt * 5))
+    done
   fi
 done
