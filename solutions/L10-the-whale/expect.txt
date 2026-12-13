@@ -1,0 +1,10 @@
+# L10 · The Whale
+starter L10-1 fail
+starter L10-2 pass
+starter L10-3 pass
+reference L10-1 pass
+# Without a window: the longest gap per (player, day) is not combinable, but salting the
+# aggregation does not change who holds the whale's rows in the window. Same skew.
+salted-aggregation L10-1 fail
+# AQE's skew join settings do nothing for a window.
+skew-join-conf L10-1 fail

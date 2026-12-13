@@ -1,0 +1,8 @@
+# L9 · The Join Changed Its Mind
+starter L9-1 fail
+starter L9-2 pass
+reference L9-1 pass
+# Caching the small side does not tell the static planner its size.
+cache-instead L9-1 fail
+# A hint works too, as a promise about the data.
+broadcast-hint L9-1 pass
