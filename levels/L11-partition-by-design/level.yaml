@@ -1,0 +1,86 @@
+id: L11
+act: 4
+title: Partition by Design
+book: "Ch. 7 Optimizing and Tuning, Ch. 9 Building Reliable Data Lakes"
+guide: docs/levels/L11-partition-by-design.md
+notes: NOTES.md
+
+sla: |
+  Trust and safety looks up a handful of flagged players many times a day. They want
+  silver.events_by_player: every event once, laid out for lookups by player. From it, the job
+  writes trust.flagged_activity (player_id, events, spent_cents) for the flagged players
+  p0001234, p0007777, and p0015000 (spent_cents is paid revenue under L1's rules, 0 if none).
+  A lookup must read the flagged players' files, not the whole season.
+
+quests:
+  - id: L11-1
+    type: mission
+    title: Laid out for lookups
+    points: 30
+    goal: |
+      flagged_lookup.py copies the events into a table partitioned by day, like bronze, and then
+      every lookup by player reads every day. Choose a layout that lets Iceberg skip most of the
+      table for a lookup by player, in a reasonable number of files.
+    predict: ["L11-1 Prediction"]
+    answer: ["L11-1 Observation"]
+    run:
+      program: flagged_lookup.py
+      outputs:
+        - {table: silver.events_by_player, answer: silver_events}
+        - {table: trust.flagged_activity, answer: flagged_activity}
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Both tables must be exact.
+      - sli: input_records
+        op: "<="
+        target: 800000
+        unit: records
+        why: |
+          Copying bronze reads its 612,000 rows once. The lookup should then read the flagged
+          players' share of the table, not another 600,000.
+      - sli: output_files
+        op: "<="
+        target: 100
+        unit: files
+        why: |
+          A partition per player would make lookups cheap and the table twenty thousand tiny
+          files: every planner and every maintenance job pays for each one.
+    hints:
+      - |
+        Look at the lookup's scan in the plan: which filters reach Iceberg, and can a filter on
+        player_id skip any file of a table partitioned by day?
+      - |
+        Iceberg partitions by transforms of a column: identity, days, hours, truncate, and
+        bucket(N, col). Which one turns twenty thousand players into a few dozen partitions? See
+        "Partition transforms" in the Iceberg spec.
+      - |
+        Create the table PARTITIONED BY (bucket(16, player_id)). A lookup of three players then
+        reads at most three of sixteen buckets.
+    review: |
+      Iceberg prunes files by partition values and by column statistics. A filter on player_id
+      prunes nothing in a table partitioned by day, since every day holds every player. A bucket
+      transform hashes player_id into N partitions: equality and IN filters map to their buckets.
+      Choose partitioning by the queries that matter, and keep the partition count far below the
+      number of distinct values. Sort orders add finer skipping within partitions (L19).
+
+  - id: L11-2
+    type: quiz
+    title: Layouts
+    points: 10
+    goal: |
+      Answer the questions under "L11-2 Quiz" in NOTES.md in your own words.
+    answer: ["L11-2 Quiz"]
+    review: |
+      Hidden partitioning lets queries filter on the column itself (event_time, player_id) while
+      Iceberg maps the filter to partitions, and lets the layout change later without rewriting
+      queries (partition evolution).

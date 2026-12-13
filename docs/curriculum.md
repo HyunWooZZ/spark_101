@@ -37,16 +37,18 @@ The reports are correct now, but settings tuned for one data size are wrong for 
 | [L9 The Join Changed Its Mind](levels/L9-the-join-changed-its-mind.md) | Ch. 7, 12 | Static size estimates vs runtime sizes, sort-merge to broadcast at runtime, local shuffle reads, dynamic partition pruning (`sort_merge_joins`) | (none: big spenders joined back to every event) |
 | [L10 The Whale](levels/L10-the-whale.md) | Ch. 7, 12 | Data skew: what AQE's skew join splits and what it cannot (windows, non-combinable aggregations), finer keys, salting (`skew_ratio` in shuffle records) | One player makes 30% of the events (`hot_key_ratio: 0.3`); Act 3 quiz and story |
 
-## Act 4 · Performance tuning (planned)
+## Act 4 · Performance tuning: the lake's layout and the server's state (group G4, in progress)
 
-Trust and safety needs a fraud backfill over a year of data, inside a cost budget.
+Every team reads the lake now. Its layout decides what each query reads, and the shared server decides what survives.
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L11 Partition by Design | Ch. 7, 9 | Iceberg hidden partitioning and sort orders, file pruning, write distribution modes, bucketing and storage-partitioned joins | (none: SLO on files scanned per query) |
-| L12 Spill Hell | Ch. 7 | Unified memory model, execution vs storage memory, spill, `memoryOverhead` on Kubernetes: the JVM's OutOfMemoryError vs the kubelet's OOMKilled | quest lowers executor memory limits mid-level: zero OOMKilled pods, bounded spill |
-| L13 Join Strategies | Ch. 7 | Broadcast, shuffle hash, sort-merge, and storage-partitioned joins; hints; joining a skewed fact table with a slowly changing price table | The whale returns, on the join side |
-| L14 The Cache Trap | Ch. 7 | `cache`, `persist`, storage levels, `checkpoint` vs `localCheckpoint`; caching under Connect (server-owned, outlives sessions) | The Connect server restarts between two reports: code that depended on a cache must still be correct |
+| [L11 Partition by Design](levels/L11-partition-by-design.md) | Ch. 7, 9 | How Iceberg plans scans (partition values, column statistics), partition transforms, `bucket(N, col)` for lookups, files as the cost (`input_records`, `output_files`) | (none: a copy laid out for lookups by player) |
+| [L12 Small Files at the Source](levels/L12-small-files-at-the-source.md) | Ch. 7, 9 | Files = tasks × partitions, Iceberg write distribution modes (none, hash, range) | (none: one writer per day) |
+| [L13 The Whale Returns](levels/L13-the-whale-returns.md) | Ch. 7, 12 | Join strategies, AQE skew join (factor and threshold), salting a join (`skew_ratio`, `broadcast_joins`) | The whale on the join side, with broadcasts forbidden |
+| [L14 The Cache Trap](levels/L14-the-cache-trap.md) | Ch. 7 | Caching and storage levels; Connect session state (temp views, cache, settings) lives on the server | The Connect server restarts between two reports; Act 4 quiz and story |
+
+The memory model (execution vs storage memory, spill, `memoryOverhead`, OutOfMemoryError vs OOMKilled) moved to L15, where the platform owner sizes executor pods: at the lab's data size it only shows when quest shrinks the pods.
 
 ## Act 5 · Platform owner: Spark on Kubernetes (planned)
 
@@ -54,7 +56,7 @@ Every team now uses your Spark platform. You own the Kubernetes resources, the s
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| L15 Your Own Cluster | Ch. 1, 12 | `spark-submit --master k8s://` by hand, then the operator: `SparkApp` and `SparkCluster`, pod templates, requests and limits, service accounts and RBAC; cluster managers compared (🧠) | A node is drained while your job runs |
+| L15 Your Own Cluster | Ch. 1, 7, 12 | `spark-submit --master k8s://` by hand, then the operator: `SparkApp` and `SparkCluster`, pod templates, requests and limits, the memory model and `memoryOverhead` (OutOfMemoryError vs OOMKilled), service accounts and RBAC; cluster managers compared (🧠) | A node is drained while your job runs |
 | L16 One Server, Many Teams | (after the book) | Multi-tenant Spark Connect: session isolation, per-session config and artifacts, operation tags and `interruptTag`, fair scheduler pools, the Connect REST API (after the Spark 4.3 upgrade); one server per tenant vs shared, with ResourceQuotas | A noisy neighbor session launches a runaway query while finance's report must meet its SLA |
 | L17 Elastic Executors | Ch. 7 | Dynamic allocation on Kubernetes, shuffle tracking, decommissioning, executor-minutes as cost | Traffic waves: SLOs on both finish time budget and executor-minutes |
 | L18 Streaming the Topics | Ch. 8 | Structured Streaming from Kafka Quest's topics into Iceberg, watermarks, state stores (RocksDB), `transformWithState`, checkpoints on RustFS, exactly-once sinks, real-time mode | The driver pod is killed and late events arrive: no lost or duplicated rows |

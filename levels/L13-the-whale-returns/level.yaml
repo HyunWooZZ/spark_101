@@ -1,0 +1,84 @@
+id: L13
+act: 4
+title: The Whale Returns
+book: "Ch. 7 Optimizing and Tuning (join strategies), Ch. 12 (skew join)"
+guide: docs/levels/L13-the-whale-returns.md
+notes: NOTES.md
+
+sla: |
+  The streamer is still here: player p0000000 makes 30% of all events. Live ops keeps
+  liveops.player_totals (player_id, season_events) and wants liveops.regular_days (day, events):
+  events (each once) per UTC day by regulars, players with at least 30 events in the season.
+  The shared driver has run out of memory broadcasting before: on this server nothing is
+  broadcast.
+
+quests:
+  - id: L13-1
+    type: boss
+    title: Skew on the join side
+    points: 40
+    goal: |
+      regular_days.py joins every event with player_totals in a sort-merge join, and the whale's
+      partition makes one task do a third of the join. Spread it, without broadcasting.
+    predict: ["L13-1 Prediction"]
+    answer: ["L13-1 Observation"]
+    run:
+      program: regular_days.py
+      outputs:
+        - {table: liveops.regular_days, answer: regular_days}
+      data:
+        seed: 1
+        days: 30
+        players: 20000
+        events_per_day: 20000
+        duplicate_ratio: 0.02
+        failed_payment_ratio: 0.05
+        hot_key_ratio: 0.3
+    slos:
+      - sli: wrong_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Live ops plans events for regulars from this table.
+      - sli: skew_ratio
+        op: "<="
+        target: 4
+        unit: x median
+        why: The join stage takes as long as its biggest task.
+      - sli: broadcast_joins
+        op: "<="
+        target: 0
+        unit: joins
+        why: The platform rule for this server. Find another way.
+    hints:
+      - |
+        In L10 the skew was in a window, which AQE cannot split. This time it is a sort-merge
+        join. Read "Optimizing Skew Join" in the SQL performance tuning guide: when does AQE call
+        a partition skewed?
+      - |
+        A partition is skewed when it is larger than skewedPartitionFactor times the median AND
+        larger than skewedPartitionThresholdInBytes (256 MB by default). This data is small:
+        the threshold is never reached.
+      - |
+        Lower spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes for this session to a
+        few times the 128 KB partition size, then look for "skew" on the SortMergeJoin in the
+        final plan. Salting the join key is the manual alternative.
+    review: |
+      AQE's skew join splits a skewed partition of one side into pieces of about the advisory
+      size and replicates the matching partition of the other side to each piece. It applies to
+      sort-merge and shuffled hash joins whose sides are shuffles, when a partition passes both
+      the factor and the size threshold; the defaults are tuned for production sizes. Salting
+      does the same by hand: add a random salt to the skewed side's key and explode the other
+      side over all salts.
+
+  - id: L13-2
+    type: quiz
+    title: Join strategies
+    points: 10
+    goal: |
+      Answer the questions under "L13-2 Quiz" in NOTES.md in your own words.
+    answer: ["L13-2 Quiz"]
+    review: |
+      Broadcast avoids shuffling the large side; shuffled hash join avoids sorting; sort-merge
+      join scales to any size; storage-partitioned joins avoid the shuffle when both tables share
+      a compatible layout.

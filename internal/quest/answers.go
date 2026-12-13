@@ -253,7 +253,75 @@ var answers = map[string]answer{
 			}
 		},
 	},
+	// One row per event (each once), for tables that copy the events: the
+	// key is all there is to compare.
+	"silver_events": {
+		keys:   []string{"event_id"},
+		values: []string{},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			return e.EventID, []int64{}, true
+		}, 0),
+	},
+	// Trust and safety's flagged players (FlaggedPlayers): events (each
+	// once) and paid cents.
+	"flagged_activity": {
+		keys:   []string{"player_id"},
+		values: []string{"events", "spent_cents"},
+		start: grouped(func(e gen.Event) (string, []int64, bool) {
+			if !slices.Contains(FlaggedPlayers, e.PlayerID) {
+				return "", nil, false
+			}
+			var spent int64
+			if gen.Paid(e) {
+				spent = *e.AmountCents
+			}
+			return e.PlayerID, []int64{1, spent}, true
+		}, 2),
+	},
+	// Events per day (each once) by regulars: players with at least
+	// RegularEvents events (each once) over the whole data.
+	"regular_days": {
+		keys:   []string{"day"},
+		values: []string{"events"},
+		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
+			once := gen.NewOnce()
+			total := map[string]int64{}
+			daily := map[string]map[string]int64{}
+			add := func(date time.Time, events []gen.Event) {
+				d := date.Format("2006-01-02")
+				daily[d] = map[string]int64{}
+				for _, e := range events {
+					if once.First(e) {
+						total[e.PlayerID]++
+						daily[d][e.PlayerID]++
+					}
+				}
+			}
+			return add, func() referee.Want {
+				w := referee.Want{}
+				for d, players := range daily {
+					var n int64
+					for p, events := range players {
+						if total[p] >= RegularEvents {
+							n += events
+						}
+					}
+					if n > 0 {
+						w[d] = []int64{n}
+					}
+				}
+				return w
+			}
+		},
+	},
 }
+
+// FlaggedPlayers are the accounts trust and safety looks up (L11).
+var FlaggedPlayers = []string{"p0001234", "p0007777", "p0015000"}
+
+// RegularEvents is how many events over the whole data make a player a
+// regular (L13).
+const RegularEvents = 30
 
 // BigSpenderCents is the paid revenue over the whole data that makes a
 // player a big spender (L9).
