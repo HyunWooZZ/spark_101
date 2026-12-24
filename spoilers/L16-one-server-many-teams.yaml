@@ -13,7 +13,8 @@ L16-1:
       thread. See the PySpark API reference.
     - |
       In the exploration thread, spark.addTag("exploration") before the query; in the main
-      thread, spark.interruptTag("exploration") once the report is written.
+      thread, spark.interruptTag("exploration") once the report is written, or has failed
+      (try/finally).
   review: |
     A Connect client sends plans; the server executes them and keeps executing them when the
     client disappears, until the operation is interrupted or the session expires. Tags label a
@@ -36,8 +37,10 @@ L16-2:
     Within one application, the scheduler orders jobs FIFO by default: the first job's pending
     tasks take every free slot. In FAIR mode, a newly submitted job gets the next free slot.
     Pools (picked per thread with a local property, configured in fairscheduler.xml) add
-    weights and minimum shares between job streams, and are ignored in FIFO mode. Neither mode
-    preempts: a task that runs forever keeps its slot, so long jobs should come in short tasks.
+    weights and minimum shares between job streams, and are ignored in FIFO mode. Measured in
+    this level: the report waits behind nearly every backfill task under FIFO, with or without
+    pools, and behind 2 under FAIR. Neither mode preempts: a task that runs forever keeps its
+    slot, so long jobs should come in short tasks.
 
 L16-3:
   review: |

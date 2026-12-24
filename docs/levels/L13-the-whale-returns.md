@@ -26,7 +26,7 @@ After the shuffle map stages, AQE knows every partition's size. A partition of o
 - `spark.sql.adaptive.skewJoin.skewedPartitionFactor` (5) × the median partition, and
 - `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes` (256 MB).
 
-AQE then splits it into pieces of about the advisory size and **replicates** the other side's matching partition to each piece. The final plan's SortMergeJoin says `isSkew=true`. The defaults are tuned for production sizes; at the lab's size the threshold is never reached until you lower it.
+AQE then splits it into pieces of about the advisory size and **replicates** the other side's matching partition to each piece. The final plan's SortMergeJoin says `isSkew=true`. The defaults are tuned for production sizes. How big is the whale's partition here, and which of the two conditions does it meet?
 
 ### 3. Salting by hand
 
@@ -36,6 +36,7 @@ Where AQE cannot help (a shape it does not recognize, an old Spark), salt: add `
 
 > 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
+- **Does the join need every event?** Often the best cure for a skewed join is to aggregate before it. Counting events per player and day first leaves the whale thirty rows instead of 180,000, and no skew setting is needed. That works because a count can be summed up later; a join that needs the single events still needs AQE or salt.
 - **Why not a broadcast hint?** It breaks the platform rule, and the referee counts broadcast joins here.
 - **Why not more shuffle partitions?** All of the whale's rows hash to one partition, however many there are.
 

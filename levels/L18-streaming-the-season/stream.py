@@ -8,11 +8,13 @@ micro-batches (studio.phase("streaming")). Keep that call. Run it with
 import os
 import time
 
+from pyspark.errors import AnalysisException, PySparkException
 from pyspark.sql import functions as F
 
 import studio
 
 TABLE = "finance.paid_events"
+ATTEMPTS, PAUSE_S = 12, 10  # a new server takes about a minute
 
 
 def start(spark):
@@ -42,23 +44,26 @@ def start(spark):
 
 
 spark = studio.session()
-spark.sql(f"CREATE TABLE IF NOT EXISTS {TABLE} (event_id STRING, day DATE, amount_cents BIGINT)")
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS {TABLE} (event_id STRING, day DATE, amount_cents BIGINT)
+    USING iceberg PARTITIONED BY (day)
+""")
 query = start(spark)
 while query.isActive and (query.lastProgress or {}).get("batchId", -1) < 1:
     time.sleep(0.5)
 studio.phase("streaming")
 
-for attempt in range(1, 13):
+for attempt in range(1, ATTEMPTS + 1):
     try:
-        query.awaitTermination()
-        if query.exception() is None:
-            break
-    except Exception as e:  # noqa: BLE001 - the server went away; start again
-        print(f"attempt {attempt}: {type(e).__name__}: {str(e).splitlines()[0][:120]}")
-    time.sleep(10)
-    try:
-        spark = studio.session()
-        query = start(spark)
-    except Exception as e:  # noqa: BLE001 - the server may still be starting
-        print(f"restart failed: {type(e).__name__}")
+        query = query or start(studio.session())
+        query.awaitTermination()  # raises if the query failed
+        break
+    except AnalysisException:
+        raise  # a wrong query fails the same way every time
+    except PySparkException as e:  # the server went away, or is still starting
+        print(f"attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
+        query = None
+        if attempt == ATTEMPTS:
+            raise
+        time.sleep(PAUSE_S)
 print(f"{TABLE} is up to date")

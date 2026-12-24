@@ -24,6 +24,7 @@ The client holds plans. Everything named or remembered lives in the **session on
 ### 2. Caching, precisely
 
 - `cache()` = `persist(MEMORY_AND_DISK)`: lazy, filled by the first action, blocks kept on executors.
+- Partitions are fixed when it is filled: Spark 4.1 does not apply adaptive execution to a cached plan (`spark.sql.optimizer.canChangeCachedPlanOutputPartitioning` is off), so what comes out of a shuffle is cached in 200 partitions, and every read of the cache runs 200 tasks. Fine for two reports; a loop over a small cached table pays it every time.
 - Executor lost: its blocks are recomputed from lineage, transparently.
 - Server lost: the session and its cache are gone; the plans your client holds name views that no longer exist.
 - `checkpoint()` / writing a table: survives both (L4).
@@ -32,16 +33,13 @@ A cache is an optimization. Correctness must never depend on it.
 
 ### 3. Make setup repeatable
 
-Put everything a session needs in one function and call it on every new session:
+A session you open after a restart is empty. So whatever fills a session has to run again, as often as sessions are lost. Walk through `reports.py` with that in mind:
 
-```python
-def prepare(spark):
-    ...define views, cache, settings...
-    return spark
+1. What does each query take from the session: which views, which settings, which cached data?
+2. Which of the lines that put it there run again when the retry opens a new session, and which run only once, at the top of the file?
+3. Where would those lines have to live so that no new session can miss them?
 
-spark = prepare(studio.session())
-# and in the retry: spark = prepare(studio.session())
-```
+And look at what the retry catches. A lost server is worth another attempt. An `AnalysisException`, like a view that is not there, fails the same way every time: retrying it only hides the reason for longer.
 
 ## Why this way? / Other options
 

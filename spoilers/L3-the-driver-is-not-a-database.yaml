@@ -31,7 +31,8 @@ L3-2:
       pyspark.errors.
     - |
       Wrap the whole job (session, read, write, check) in a loop with a few attempts and a pause
-      between them; write with an operation that gives the same table however often it runs.
+      between them, catching PySparkException but not AnalysisException (a wrong query stays wrong);
+      write with an operation that gives the same table however often it runs.
   review: |
     A Spark Connect session lives in the server's memory, so a server restart loses every
     session, and with it cached data and temporary views. The client retries transient network

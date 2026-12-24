@@ -40,6 +40,8 @@ The simplest recovery is to run the whole job again. That is only safe when runn
 - `writeTo(t).append()` adds rows: a second run doubles them.
 - `writeTo(t).createOrReplace()` and `overwritePartitions()` replace atomically in one Iceberg commit: a second run replaces the first.
 
+And retry only what another attempt can fix. PySpark's errors all derive from `pyspark.errors.PySparkException`: a lost server shows up as one of them, and so does an `AnalysisException` for a misspelled column, which fails the same way every time. A bare `except Exception` retries both, and your own bugs too. Limit the attempts, pause between them, and let the last failure out, so that the job fails loudly instead of reporting success.
+
 ## Why this way? / Other options
 
 > 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.

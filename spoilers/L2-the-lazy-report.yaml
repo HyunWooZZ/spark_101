@@ -12,7 +12,8 @@ L2-1:
       chapter 7. With Spark Connect, the cached data lives on the server, not in your program.
     - |
       Keep paid purchases in memory once (cache), drop the action you only needed for a
-      print, write both tables from the cached DataFrame, then unpersist it.
+      print, write both tables from the cached DataFrame, then unpersist it, also when a write
+      fails (try/finally).
   review: |
     Lazy evaluation means each action re-runs its plan from the source. Caching marks a
     DataFrame so the first action materializes it on the executors and later actions read it

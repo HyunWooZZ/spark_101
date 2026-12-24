@@ -16,7 +16,7 @@ Two jobs, two ways of tying Catalyst's hands. The XP job hides a three-line rule
 JVM executor ── rows (pickled) ──▶ Python worker: xp_of(event_type, amount) ──▶ results ──▶ JVM executor
 ```
 
-The plan shows it as `BatchEvalPython` (or `ArrowEvalPython` for Arrow-optimized and pandas UDFs). Catalyst cannot look inside: no code generation across it, no pushing filters through it, a serialization round trip per batch. A chain of `when(...)` does the same as the UDF and stays in generated JVM code.
+The plan shows it as `BatchEvalPython` (or `ArrowEvalPython` for Arrow-optimized and pandas UDFs). Catalyst cannot look inside: no code generation across it, no pushing filters through it, a serialization round trip per batch. Built-in functions stay in generated JVM code, so the first question about any UDF is whether built-ins can say the same.
 
 With Spark Connect, the UDF is pickled **on your machine** and unpickled on the executors, which is why the lab pins the client's Python to the executors' minor version.
 

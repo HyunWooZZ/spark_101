@@ -29,6 +29,9 @@ Frequent commits leave small files (slow to plan and read), many snapshots (each
 
 Order matters: compact first, then expire, so the pre-compaction files become unreferenced and are deleted.
 
+!!! warning "Keeping one snapshot is not a default"
+    This table is rebuilt every night and nobody reads it during the window, so its SLA keeps no history. On most tables that would be a mistake: a long query or a stream that still reads an expired snapshot fails when its files are gone, and there is no way back from a bad write. Iceberg's default of five days is there for them. Expire what nobody needs, not everything you can.
+
 ### 3. Running it beside writers
 
 Compaction commits like any writer. When a streaming job commits during a rewrite, Iceberg's optimistic concurrency detects the conflict; `partial-progress.enabled` commits finished groups as it goes, and retries handle the rest. Production schedules the routine (a nightly job, or a managed service) per table.
@@ -38,7 +41,7 @@ Compaction commits like any writer. When a streaming job commits during a rewrit
 > 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not only fix the writer (L12)?** You often do not own it, and streaming writes commit small files by nature. Distribution at the source and compaction afterwards work together.
-- **Why keep one snapshot here?** The SLA asks for no history. Real tables keep days for time travel and audits.
+- **Why keep one snapshot here?** Nobody reads this table's history, and it can be rebuilt. Tables with readers, streams, or audits keep days.
 
 ## What changed since the book
 

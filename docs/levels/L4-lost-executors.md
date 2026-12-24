@@ -14,7 +14,7 @@ The game's season leaderboard decays: every night, a player's score keeps 90% of
 
 Every DataFrame remembers how it was made: its lineage. Spark uses it to recompute a lost partition from the source, which is why losing an executor rarely loses data. But the lineage is also the plan: after 30 iterations, the plan of the final write contains all 30 days. The driver analyzes and optimizes that plan for every action, and with Spark Connect the client sends it over gRPC each time. The referee measures what ran as `max_plan_operators`.
 
-With 30 nested joins, the old job does not even get that far. The analyzer resolves a plan by applying its rules until nothing changes, and gives up after a fixed number of rounds:
+Thirty nested joins still run, slowly, with a plan of hundreds of operators. A longer season, or one more expression per day, may not run at all. The analyzer resolves a plan by applying its rules until nothing changes, and gives up after a fixed number of rounds. An earlier version of this very job, with the decay written as `(xp * 9 / 10).cast("long")`, ended like this:
 
 ```
 Max iterations (100) reached for batch Resolution, please set
@@ -31,9 +31,15 @@ Raising the limit hides the problem: every action would spend longer in the anal
 | `df.checkpoint()` | a reliable checkpoint directory | yes (needs a checkpoint directory on durable storage) |
 | write a table, read it back | the lake (Iceberg) | yes, and you can inspect it |
 
-All three keep plans small. Only two survive the boss fight.
+All three keep plans small. They differ in what is left when the executors are gone.
 
-### 3. What an executor takes with it
+A table you write only to cut the lineage is yours to clean up: drop it when the job ends.
+
+### 3. A loop runs its input again and again
+
+Every action runs its plan from the source (L2), so each time you cut the lineage, the days since the last cut are read from `bronze.events` again. The referee does not grade this one, but `input_records` shows it (`record/history.jsonl` keeps it for every check): a season of 612,000 rows can cost millions of rows read. An input that every iteration needs is worth computing once, before the loop.
+
+### 4. What an executor takes with it
 
 An executor holds cached blocks, local checkpoints, and **shuffle files** (map outputs other stages fetch). Losing it means: tasks running on it are retried; shuffle files it wrote are refetched by recomputing the stage that wrote them (a `FetchFailed` and a retried stage); cached blocks are recomputed from lineage; local checkpoint blocks are lost.
 

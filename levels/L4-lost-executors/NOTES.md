@@ -5,8 +5,8 @@
 ## L4-1 Prediction
 
 > How many operators do you expect in the plan of the final write after 30 days, roughly? What
-> does the driver do with that plan before any executor starts? Run the old script once: where
-> does it fail, and what does the error tell you?
+> does the driver do with that plan before any executor starts? What happens to both numbers when
+> the season is twice as long?
 
 ## L4-2 Prediction
 

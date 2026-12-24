@@ -11,7 +11,8 @@ L19-1:
     - |
       rewrite_data_files(table => 'silver.events_live', options => map('min-input-files', '2'))
       compacts each day's files; expire_snapshots(table => ..., older_than => ..., retain_last
-      => 1) drops the history. The default older_than is five days ago: pass the current time.
+      => 1) drops the history. The default older_than is five days ago, which protects running
+      readers. This table has none in its window, so pass the current time.
     - |
       After compaction, call expire_snapshots with older_than => TIMESTAMP '<now>' (build it in
       Python) and retain_last => 1. rewrite_manifests is a good third step.
@@ -19,7 +20,9 @@ L19-1:
     Small files come from frequent commits (streaming, hourly ingest); compaction rewrites them
     into fewer, larger ones, optionally sorted (strategy => 'sort') for better skipping. Each
     commit is a snapshot that keeps its files reachable for time travel; expire_snapshots
-    bounds that history and deletes files no snapshot references. rewrite_manifests and
+    bounds that history and deletes files no snapshot references. Keeping only the latest one is
+    for tables like this one, rebuilt nightly and with no readers in the window; elsewhere keep
+    days, or running queries and streams lose their files. rewrite_manifests and
     remove_orphan_files complete the routine; production runs them on a schedule, and handles
     commit conflicts with concurrent writers by retrying (or partial-progress compaction).
 

@@ -10,7 +10,12 @@ from pyspark.sql import functions as F
 import studio
 
 spark = studio.session()
-events = spark.table("bronze.events").dropDuplicates(["event_id"]).cache()
+events = (
+    spark.table("bronze.events")
+    .select("event_id", "player_id", "event_type", "event_time", "amount_cents")
+    .dropDuplicates(["event_id"])
+    .cache()
+)
 
 events.groupBy("player_id").agg(
     F.countDistinct(F.to_date("event_time")).alias("active_days"),

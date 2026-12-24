@@ -18,9 +18,11 @@ Trust and safety's job finds a few hundred big spenders among twenty thousand pl
 
 ### 2. Estimates vs measurements
 
-Before the run, Spark estimates sizes from table statistics. After a filter or an aggregation it can only guess: the big spenders are "an aggregation over 600,000 rows", so the estimate is megabytes, though a filter on the sum keeps a few hundred rows. `explain("cost")` shows the estimates.
+Before the run, Spark estimates sizes from table statistics. After a filter or an aggregation it can only guess, and it guesses high: it does not know how many rows a condition on a sum will keep. `explain("cost")` shows the estimates.
 
-With AQE, the big spenders' side becomes a query stage. Once it has run, Spark knows it is a few kilobytes and **replans the join** as a broadcast hash join. The large side's shuffle has already been written by then, so AQE reads it locally (`AQEShuffleRead local`) instead of fetching it across executors.
+Adaptive execution (L8) measures instead. Each side of a join that ends in a shuffle is a query stage; once a stage has run, its real size is known and the rest of the plan, joins included, is planned again. If the other side's shuffle is already written by then, Spark reads it locally (`AQEShuffleRead local`) instead of fetching it across executors.
+
+So compare the two numbers for your small side, the estimate and the real size, with the threshold. Which one does this job let Spark use?
 
 ### 3. Dynamic partition pruning
 
