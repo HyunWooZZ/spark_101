@@ -49,4 +49,4 @@ studio.phase("checkpointed")
 season.writeTo("liveops.season_xp").createOrReplace()
 print(f"liveops.season_xp written for {len(days)} days")
 
-spark.sql(f"DROP TABLE IF EXISTS {DAILY} PURGE")
+spark.sql(f"DROP TABLE IF EXISTS {DAILY}")

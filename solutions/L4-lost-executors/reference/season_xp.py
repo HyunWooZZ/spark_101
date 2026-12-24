@@ -51,4 +51,4 @@ season.writeTo("liveops.season_xp").createOrReplace()
 print(f"liveops.season_xp written for {len(days)} days")
 
 for table in (DAILY, CHECKPOINT):  # this job's own; nobody else reads them
-    spark.sql(f"DROP TABLE IF EXISTS {table} PURGE")
+    spark.sql(f"DROP TABLE IF EXISTS {table}")

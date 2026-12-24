@@ -38,7 +38,7 @@ def step(name, fn):
         except AnalysisException:
             raise  # a wrong query or a missing table fails the same way every time
         except PySparkException as e:  # the server or its executors went away
-            print(f"{name}, attempt {attempt} failed: {type(e).__name__}")
+            print(f"{name}, attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
             if attempt == ATTEMPTS:
                 raise
             time.sleep(PAUSE_S)
@@ -54,6 +54,7 @@ def explore(spark):
 
 
 def clean(spark):
+    spark.sql("CREATE NAMESPACE IF NOT EXISTS silver")
     spark.table("bronze.events").dropDuplicates(["event_id"]).writeTo(CLEAN).createOrReplace()
 
 
@@ -108,4 +109,4 @@ step("liveops.longest_breaks", breaks)
 studio.phase("breaks_written")
 
 step("liveops.regular_days", regular_days)
-step("clean up", lambda spark: spark.sql(f"DROP TABLE IF EXISTS {CLEAN} PURGE"))
+step("clean up", lambda spark: spark.sql(f"DROP TABLE IF EXISTS {CLEAN}"))
