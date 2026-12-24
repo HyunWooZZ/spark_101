@@ -1,6 +1,6 @@
 """L4: the season leaderboard, a score that decays every day.
 
-The SLA (`quest show L4-1`) has the rules. Keep studio.phase("checkpointed")
+`quest show L4-1` has the rules. Keep studio.phase("checkpointed")
 right after the loop: L4-2 kills the executors there.
 Run it with `quest check L4-1` and `quest check L4-2`.
 """
@@ -33,8 +33,8 @@ for i, day in enumerate(days):
             "player_id",
             (F.coalesce(F.col("xp"), F.lit(0)) * 9 / 10).cast("long") + F.coalesce(F.col("today"), F.lit(0)),
         ).toDF("player_id", "xp")
-    # TODO: season's plan now contains every day so far. Every few days, cut
-    #       the lineage so the plan stays small. Which way survives L4-2?
+    # TODO(L4-1): season's plan now contains every day so far. How can it forget
+    #             them, and which way of forgetting survives L4-2?
 
 studio.phase("checkpointed")
 

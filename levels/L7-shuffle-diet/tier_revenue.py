@@ -1,6 +1,6 @@
 """L7-1: paid revenue by player tier, on a shuffle diet.
 
-The SLA (`quest show L7-1`) has the rules. Run it with `quest check L7-1`.
+`quest show L7-1` has the rules. Run it with `quest check L7-1`.
 """
 
 from pyspark.sql import functions as F
@@ -12,8 +12,9 @@ spark = studio.session()
 events = spark.table("bronze.events")
 players = spark.table("bronze.players").select("player_id", "tier")
 
-# TODO: Four rows of output, and the whole event table crosses the network
-#       twice on the way. What does each shuffle carry, and does it need to?
+# TODO(L7-1): four rows of output, and the whole event table crosses the
+#             network twice on the way. What does each shuffle carry, and does
+#             it need to?
 tier_revenue = (
     events.join(players, "player_id")
     .repartition(200)

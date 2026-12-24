@@ -18,6 +18,10 @@ quests:
     goal: |
       tier_revenue.py is correct, and shuffles the whole event table twice to report four rows.
       Make it shuffle a fraction of that.
+    read:
+      - "1. What a shuffle costs"
+      - "2. Three ways to shrink a shuffle"
+      - "3. Join where the data is small"
     predict: ["L7-1 Prediction"]
     answer: ["L7-1 Observation"]
     run:
@@ -44,22 +48,6 @@ quests:
         why: |
           Only paid purchases matter, about 15% of the rows, and only three of their columns. A
           shuffle should carry those, not the whole table.
-    hints:
-      - |
-        Read the plan: what does each Exchange carry (rows and columns), and is each one needed?
-        The SQL tab of the Spark UI shows "shuffle bytes written" per Exchange.
-      - |
-        Catalyst pushes a filter down past many operators, but not past a deduplication on
-        another column: it cannot know the duplicates are identical. And a round-robin
-        repartition() before an aggregation only adds a shuffle.
-      - |
-        Remove the repartition, filter paid purchases before deduplicating, and join the small
-        players table where the data is already small.
-    review: |
-      Every Exchange writes its input to local disk and sends it over the network. The cheapest
-      shuffle is the one that does not happen (a needless repartition); the next cheapest carries
-      fewer rows (filter first) and fewer columns (select early, though Catalyst prunes many on
-      its own). Small dimension tables join by broadcast, without shuffling the large side.
 
   - id: L7-2
     type: quiz
@@ -67,11 +55,10 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L7-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "1. What a shuffle costs"
+      - "2. Three ways to shrink a shuffle"
     answer: ["L7-2 Quiz"]
-    review: |
-      A shuffle has a map side (partition and write blocks to local disk), a fetch (reducers
-      pull their blocks over the network), and a reduce side. spark.sql.shuffle.partitions sets
-      the reducers when adaptive execution does not; Act 3 lets AQE choose.
 
   - id: L7-3
     type: story
@@ -81,6 +68,3 @@ quests:
       Under "L7-3 Story" in NOTES.md, tell one Act 2 fix as an interview answer (situation, task,
       action, result), with the plan or the numbers from record/history.jsonl.
     answer: ["L7-3 Story"]
-    review: |
-      Plan-level stories land well in interviews: "the plan showed five Exchanges; two were
-      needed; here is why the others were there and what removing them saved."

@@ -1,0 +1,22 @@
+# Spoilers for L20: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L20-1:
+  hints:
+    - |
+      Run it and read the first failure, fix it, run again: the chaos comes at fixed phases, so
+      each run gets further. `quest check` prints which SLOs fail.
+    - |
+      After the restart, the session is new: settings, temp views, and caches are gone (L14).
+      After the executors die, data kept only on executors is gone, with nothing to recompute it
+      from (L4).
+    - |
+      Put session setup in one function and every step in a retry that calls it; cut lineage
+      into a table, not onto executors; partition the window by player and day; let AQE split
+      the skewed join; aggregate on the server; interrupt the exploration by tag.
+  review: |
+    Production incidents rarely come alone. The habits that carry a job through them are the
+    ones you practiced: measure before changing, keep correctness independent of caches and
+    sessions, make every write idempotent, design away skew, and leave the shared platform as
+    you found it.

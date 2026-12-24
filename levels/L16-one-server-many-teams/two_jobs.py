@@ -16,7 +16,7 @@ sc = spark.sparkContext
 
 def backfill():
     """Recompute a year of checksums: thousands of short tasks."""
-    # TODO: Which pool do this thread's jobs go to?
+    # TODO(L16-2): which pool do this thread's jobs go to?
     spark.range(0, 2 * 10**9, 1, 2_000).select(F.sum(F.col("id") % 7)).collect()
     print("backfill done")
 
@@ -25,7 +25,8 @@ worker = threading.Thread(target=backfill)
 worker.start()
 time.sleep(10)  # the backfill is well under way when the report starts
 
-# TODO: The report stands in line behind every pending backfill task.
+# TODO(L16-2): the report stands in line behind every pending backfill task.
+#              What decides the order?
 sc.addJobTag("report")  # keep: the referee measures the report's wait by this tag
 paid = (
     spark.table("bronze.events")

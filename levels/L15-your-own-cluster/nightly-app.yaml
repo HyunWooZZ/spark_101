@@ -7,7 +7,7 @@ metadata:
   name: nightly
 spec:
   sparkConf:
-    # TODO: "Executors with room to spare." Does this fit in 3 GiB?
+    # TODO(L15-2): "Executors with room to spare." Does this fit in 3 GiB?
     spark.driver.memory: "1g"
     spark.driver.cores: "1"
     spark.kubernetes.driver.request.cores: "250m"

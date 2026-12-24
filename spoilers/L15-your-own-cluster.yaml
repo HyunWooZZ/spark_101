@@ -1,0 +1,37 @@
+# Spoilers for L15: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L15-1:
+  review: |
+    spark-submit (here, the operator on your behalf) starts a driver pod; the driver's
+    Kubernetes scheduler backend creates executor pods with the image, resources, and service
+    account the application asks for, and deletes them when it ends. The Connect server you
+    used so far is the same thing, kept running: a long-lived driver that runs many clients'
+    queries.
+
+L15-2:
+  hints:
+    - |
+      `kubectl -n team-finance describe resourcequota` shows what is used. Then look at the
+      driver pod's memory request (`kubectl -n team-finance get pod <driver> -o yaml`): is it
+      spark.driver.memory?
+    - |
+      Spark asks Kubernetes for spark.{driver,executor}.memory plus the memory overhead:
+      max(10% of it, 384 MiB) unless spark.{driver,executor}.memoryOverhead is set. See
+      "Running on Kubernetes" in the Spark docs.
+    - |
+      A 512 MiB driver and two 512 MiB executors ask for 3 × 896 MiB = 2,688 MiB. This job
+      needs no more.
+  review: |
+    A pod's memory is the JVM heap (spark.*.memory) plus the overhead for everything outside the
+    heap: thread stacks, metaspace, direct buffers, and Python workers. The kubelet kills a
+    container that exceeds its limit (OOMKilled, exit 137), while the JVM throws
+    OutOfMemoryError when the heap is full; spill is how Spark avoids the second by writing
+    execution memory to disk. Quotas count requests, so the overhead is part of every budget.
+
+L15-3:
+  review: |
+    Unified memory: execution and storage share (heap - 300 MiB) × spark.memory.fraction, and
+    execution can evict storage. Everything else lives outside the heap and must fit in the
+    overhead.

@@ -1,6 +1,6 @@
 """L11-1: a copy of the events laid out for lookups by player, and a lookup.
 
-The SLA (`quest show L11-1`) has the rules. Run it with `quest check L11-1`.
+`quest show L11-1` has the rules. Run it with `quest check L11-1`.
 """
 
 from pyspark.sql import functions as F
@@ -13,8 +13,8 @@ spark = studio.session()
 
 spark.table("bronze.events").dropDuplicates(["event_id"]).createOrReplaceTempView("clean_events")
 
-# TODO: Laid out like bronze, by day. How much of it does a lookup of three
-#       players read?
+# TODO(L11-1): laid out like bronze, by day. How much of it does a lookup of
+#              three players read?
 spark.sql("""
     CREATE OR REPLACE TABLE silver.events_by_player
     USING iceberg

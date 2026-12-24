@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 9 ("Building Reliable Data Lakes")
 > 🎯 Quests: L19-1 🔵 · L19-2 🎤
-> 📜 SLA and SLOs: `quest show L19-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -34,6 +34,8 @@ Order matters: compact first, then expire, so the pre-compaction files become un
 Compaction commits like any writer. When a streaming job commits during a rewrite, Iceberg's optimistic concurrency detects the conflict; `partial-progress.enabled` commits finished groups as it goes, and retries handle the rest. Production schedules the routine (a nightly job, or a managed service) per table.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not only fix the writer (L12)?** You often do not own it, and streaming writes commit small files by nature. Distribution at the source and compaction afterwards work together.
 - **Why keep one snapshot here?** The SLA asks for no history. Real tables keep days for time travel and audits.

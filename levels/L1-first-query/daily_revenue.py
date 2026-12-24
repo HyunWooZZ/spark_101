@@ -1,6 +1,6 @@
 """L1-2: finance's daily revenue, from bronze.events into finance.daily_revenue.
 
-The SLA (`quest show L1-2`) has the rules. Run it with `quest check L1-2`.
+`quest show L1-2` has the rules. Run it with `quest check L1-2`.
 """
 
 from pyspark.sql import functions as F
@@ -12,10 +12,10 @@ spark = studio.session()
 events = spark.table("bronze.events")
 
 # The previous owner's version. Finance says the numbers are "a bit high,
-# and the purchase counts are off". Compare it with the SLA, rule by rule.
+# and the purchase counts are off".
 #
-# TODO: Which events count as revenue? Which of those earned nothing?
-# TODO: How many times may one event_id count?
+# TODO(L1-2): which events count as revenue, and which of those earned nothing?
+# TODO(L1-2): how many times may one event_id count?
 daily = (
     events.groupBy(F.to_date("event_time").alias("day"))
     .agg(

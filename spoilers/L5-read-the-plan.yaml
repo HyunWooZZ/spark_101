@@ -1,0 +1,29 @@
+# Spoilers for L5: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L5-1:
+  review: |
+    Read a plan bottom up: scans at the leaves, then filters and projections, then the
+    operators that need rows of one key together (aggregations, joins, distinct), each
+    preceded by an Exchange that moves rows between executors unless the data is already
+    partitioned the way the operator needs it.
+
+L5-2:
+  hints:
+    - |
+      Read the plan with `explain("formatted")` and find the five Exchanges. Which ones does
+      the table need, and which ones only reorder rows nobody reads in order?
+    - |
+      An aggregation needs rows with equal keys in one partition. Rows hash-partitioned by
+      player_id already have every (player_id, day) pair together. See "Data Partitioning"
+      in chapter 7 and DataFrame.repartition(cols) in the API reference.
+    - |
+      Drop the sort and the repartition(8) that only reorder rows; then partition by player_id
+      once, before both aggregations, so neither needs its own Exchange.
+  review: |
+    Exchanges come from operators that need a distribution: an aggregation on keys K is
+    satisfied by any hash partitioning on a subset of K. Partitioning by player_id once serves
+    both the (player_id, day) and the player_id aggregation. A global sort is a range shuffle
+    of its own, and a table has no order anyway. Duplicates of an event share its player, so
+    even deduplication can ride on player partitioning: dropDuplicates(["player_id","event_id"]).

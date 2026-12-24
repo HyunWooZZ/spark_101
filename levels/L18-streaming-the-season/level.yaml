@@ -20,6 +20,9 @@ quests:
       stream.py streams the paid purchases into finance.paid_events and restarts the query after
       the server comes back. quest restarts the server once the first micro-batches are in. The
       table must end up with every purchase exactly once.
+    read:
+      - "1. A stream is a table that keeps growing"
+      - "2. Exactly once = three parts"
     predict: ["L18-1 Prediction"]
     answer: ["L18-1 Observation"]
     run:
@@ -42,24 +45,6 @@ quests:
         target: 0
         unit: rows
         why: A purchase counted twice is revenue that never happened.
-    hints:
-      - |
-        After the restart, how does the new query know which commits of bronze.events the old one
-        already processed? Where does a streaming query keep that, and where does this one?
-      - |
-        A streaming query records its progress in its checkpoint location: offsets before a batch,
-        commits after it. /tmp in the server's pod dies with the pod. studio.checkpoint(name)
-        gives you a location that survives it.
-      - |
-        A durable checkpoint makes Spark replay the batch that was running at the crash. Make the
-        sink idempotent too: in foreachBatch, MERGE INTO finance.paid_events on event_id instead of
-        appending.
-    review: |
-      Exactly-once in Structured Streaming = a replayable source (Iceberg snapshots, Kafka
-      offsets) + progress in a durable checkpoint (offsets written before a batch, commits after)
-      + an idempotent sink. A batch interrupted between its write and its commit is replayed with
-      the same data, so the sink must make the second write a no-op: MERGE on a key, or a sink
-      that records batch IDs (Iceberg's own streaming sink does).
 
   - id: L18-2
     type: quiz
@@ -67,8 +52,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L18-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "2. Exactly once = three parts"
+      - "3. State, watermarks, and late data"
     answer: ["L18-2 Quiz"]
-    review: |
-      Stateful operators (aggregations, deduplication, joins, transformWithState) keep state in a
-      state store that is checkpointed with the offsets; watermarks bound how long that state
-      waits for late data.

@@ -37,14 +37,30 @@ type Quest struct {
 	Title  string `yaml:"title"`
 	Goal   string `yaml:"goal"`
 	Points int    `yaml:"points"`
+	// Read lists the guide's headings to read before this quest, without the
+	// leading #s.
+	Read []string `yaml:"read"`
+	// Steps split a mission into parts a learner can finish one at a time.
+	Steps []Step `yaml:"steps"`
 	// Predict lists NOTES.md sections that must be written before a run.
 	Predict []string `yaml:"predict"`
 	// Answer lists NOTES.md sections that must be written to pass.
 	Answer []string `yaml:"answer"`
 	Run    *Run     `yaml:"run"`
 	SLOs   []SLO    `yaml:"slos"`
-	Hints  []string `yaml:"hints"`
-	Review string   `yaml:"review"`
+	// Hints and Review are spoilers. They live in spoilers/<level>.yaml, away
+	// from the files a learner opens to work on the level.
+	Hints  []string `yaml:"-"`
+	Review string   `yaml:"-"`
+}
+
+// Step is one part of a quest. Its code is marked TODO(<quest ID><step ID>),
+// like TODO(L19-1b), and its SLOs (names of the quest's SLIs) tell the learner
+// when it is done. SLOs no step names must hold in every step.
+type Step struct {
+	ID    string   `yaml:"id"`
+	Title string   `yaml:"title"`
+	SLOs  []string `yaml:"slos"`
 }
 
 // Run describes how to execute the learner's program.
@@ -89,6 +105,22 @@ func (r *Run) AllOutputs() []Output {
 	return []Output{{Table: r.Output, Answer: r.Answer}}
 }
 
+// namespace is Namespace, or finance's team namespace.
+func (r *Run) namespace() string {
+	if r.Namespace != "" {
+		return r.Namespace
+	}
+	return TeamNamespace
+}
+
+// timeLimit is Timeout, or the default.
+func (r *Run) timeLimit() time.Duration {
+	if r.Timeout.Duration > 0 {
+		return r.Timeout.Duration
+	}
+	return 5 * time.Minute
+}
+
 // SLO is one objective on one SLI measured by the referee.
 type SLO struct {
 	SLI    string  `yaml:"sli"`
@@ -97,6 +129,9 @@ type SLO struct {
 	Unit   string  `yaml:"unit"`
 	Why    string  `yaml:"why"`
 }
+
+// completedSLO is graded in every run, on top of the quest's own SLOs.
+var completedSLO = SLO{SLI: "completed", Op: ">=", Target: 1, Why: "Your program must exit without an error, within the time limit."}
 
 func (s SLO) Met(v float64) bool {
 	if s.Op == ">=" {
@@ -113,8 +148,8 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	return err
 }
 
-// LoadLevels reads every levels/*/level.yaml under root, ordered by level
-// number (L2 before L10).
+// LoadLevels reads every levels/*/level.yaml under root, with its hints and
+// reviews from spoilers/, ordered by level number (L2 before L10).
 func LoadLevels(root string) ([]*Level, error) {
 	paths, err := filepath.Glob(filepath.Join(root, "levels", "*", "level.yaml"))
 	if err != nil {
@@ -133,10 +168,40 @@ func LoadLevels(root string) ([]*Level, error) {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 		l.dir = filepath.Dir(p)
+		if err := l.loadSpoilers(filepath.Join(root, "spoilers", filepath.Base(l.dir)+".yaml")); err != nil {
+			return nil, err
+		}
 		levels = append(levels, &l)
 	}
 	slices.SortFunc(levels, func(a, b *Level) int { return levelNumber(a.ID) - levelNumber(b.ID) })
 	return levels, nil
+}
+
+// loadSpoilers reads the hints and the review of each of the level's quests,
+// keyed by quest ID.
+func (l *Level) loadSpoilers(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	spoilers := map[string]struct {
+		Hints  []string `yaml:"hints"`
+		Review string   `yaml:"review"`
+	}{}
+	dec := yaml.NewDecoder(strings.NewReader(string(b)))
+	dec.KnownFields(true)
+	if err := dec.Decode(&spoilers); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for i := range l.Quests {
+		q := &l.Quests[i]
+		q.Hints, q.Review = spoilers[q.ID].Hints, spoilers[q.ID].Review
+		delete(spoilers, q.ID)
+	}
+	for id := range spoilers {
+		return fmt.Errorf("%s: %s has no quest %q", path, l.ID, id)
+	}
+	return nil
 }
 
 func levelNumber(id string) int {

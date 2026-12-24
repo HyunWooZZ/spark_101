@@ -1,6 +1,6 @@
 """L9-1: what big spenders do each day, without a sort-merge join.
 
-The SLA (`quest show L9-1`) has the rules. Run it with `quest check L9-1`.
+`quest show L9-1` has the rules. Run it with `quest check L9-1`.
 """
 
 from pyspark.sql import functions as F
@@ -12,8 +12,8 @@ spark = studio.session()
 # The platform team's rule since a "small" table filled a driver's memory:
 # nothing over 1 MB is broadcast. Keep it.
 spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "1m")
-# TODO: "AQE caused a regression in 2021, keep it off." Which join does the
-#       planner pick without it, and why?
+# TODO(L9-1): "AQE caused a regression in 2021, keep it off." Which join does
+#             the planner pick without it, and why?
 spark.conf.set("spark.sql.adaptive.enabled", "false")
 
 events = spark.table("bronze.events").dropDuplicates(["event_id"])

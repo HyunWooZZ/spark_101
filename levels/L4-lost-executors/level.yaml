@@ -21,6 +21,9 @@ quests:
     goal: |
       season_xp.py computes the leaderboard day by day, and its plan grows with every day.
       Keep the plans small (cut the lineage every few days) and the table exact.
+    read:
+      - "1. Lineage is both a safety net and a cost"
+      - "2. Three ways to cut the lineage"
     predict: ["L4-1 Prediction"]
     run:
       program: season_xp.py
@@ -47,23 +50,6 @@ quests:
         why: |
           Thirty days of lineage is a plan of hundreds of operators that the server re-analyzes
           and re-optimizes for every action. Cutting the lineage keeps each plan to a few days.
-    hints:
-      - |
-        A plan is the whole recipe from the source table. After thirty iterations, the recipe
-        for today's leaderboard contains every previous day, and the analyzer gives up on it
-        (read the error: raising the limit it names only postpones the problem). How can a
-        DataFrame forget its recipe and keep only its result?
-      - |
-        DataFrame.localCheckpoint() and DataFrame.checkpoint() in the PySpark API reference, and
-        writing an intermediate table and reading it back. All three cut the lineage.
-      - |
-        Every few days, materialize the running season (one of the three ways) and continue the
-        loop from the materialized DataFrame.
-    review: |
-      Lineage lets Spark recompute any lost partition from the source, but it is also the plan
-      the driver must analyze and optimize for every action. Thirty days of it is more than the
-      analyzer will resolve ("Max iterations (100) reached for batch Resolution"). Iterative jobs
-      cut it periodically; L4-2 shows that the three ways to cut it are not equally safe.
 
   - id: L4-2
     type: boss
@@ -71,7 +57,11 @@ quests:
     points: 40
     goal: |
       The same job, and quest kills every executor pod at studio.phase("checkpointed"), right
-      after your loop. The job must still finish exact, with small plans.
+      after your loop: a crash, not a graceful shutdown. Kubernetes starts new executors, and then
+      your program goes on. The job must still finish exact, with small plans.
+    read:
+      - "2. Three ways to cut the lineage"
+      - "3. What an executor takes with it"
     predict: ["L4-2 Prediction"]
     answer: ["L4-2 Observation"]
     run:
@@ -93,22 +83,6 @@ quests:
         target: 120
         unit: operators
         why: The plans must stay small, as in L4-1.
-    hints:
-      - |
-        Where does each way of cutting the lineage keep its result? What happens to data kept
-        on an executor when the executor's pod is gone, and can Spark recompute it?
-      - |
-        localCheckpoint() stores partitions on executors and forgets the lineage. Read its
-        docstring's warning in the PySpark API reference.
-      - |
-        Cut the lineage into storage that outlives executors: write the running season to an
-        intermediate table and continue from reading it back.
-    review: |
-      A local checkpoint keeps blocks on executors and drops the lineage: fast, and lost with the
-      executor, with no recipe left to recompute it. A reliable checkpoint (a table, or
-      checkpoint() to a durable directory) survives executor loss. Shuffle files live on
-      executors too: losing them costs a recomputation of the stage that wrote them, which
-      lineage makes possible.
 
   - id: L4-3
     type: story
@@ -119,6 +93,3 @@ quests:
       action, result), with numbers from your own record: record/history.jsonl has the SLIs of
       every check you ran.
     answer: ["L4-3 Story"]
-    review: |
-      "Tell me about a performance problem you fixed" is the most common platform interview
-      question. The answers that land have a measured before and after, and say why the fix works.

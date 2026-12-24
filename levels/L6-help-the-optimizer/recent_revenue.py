@@ -1,6 +1,6 @@
 """L6-2: the season's last week of revenue, reading only that week.
 
-The SLA (`quest show L6-2`) has the rules. Run it with `quest check L6-2`.
+`quest show L6-2` has the rules. Run it with `quest check L6-2`.
 """
 
 from pyspark.sql import functions as F
@@ -11,8 +11,8 @@ spark = studio.session()
 
 FIRST_DAY, LAST_DAY = "2026-09-24", "2026-09-30"
 
-# TODO: Right days, but how many rows does it read? Look at the BatchScan
-#       line of the plan: which filters reach Iceberg?
+# TODO(L6-2): the right days, but how many rows does it read? Look at the
+#             BatchScan line of the plan: which filters reach Iceberg?
 week = spark.table("bronze.events").filter(
     F.date_format("event_time", "yyyy-MM-dd").between(FIRST_DAY, LAST_DAY)
 )

@@ -21,6 +21,10 @@ quests:
       flagged_lookup.py copies the events into a table partitioned by day, like bronze, and then
       every lookup by player reads every day. Choose a layout that lets Iceberg skip most of the
       table for a lookup by player, in a reasonable number of files.
+    read:
+      - "1. How Iceberg skips data"
+      - "2. Partition transforms"
+      - "3. The cost side"
     predict: ["L11-1 Prediction"]
     answer: ["L11-1 Observation"]
     run:
@@ -55,23 +59,6 @@ quests:
         why: |
           A partition per player would make lookups cheap and the table twenty thousand tiny
           files: every planner and every maintenance job pays for each one.
-    hints:
-      - |
-        Look at the lookup's scan in the plan: which filters reach Iceberg, and can a filter on
-        player_id skip any file of a table partitioned by day?
-      - |
-        Iceberg partitions by transforms of a column: identity, days, hours, truncate, and
-        bucket(N, col). Which one turns twenty thousand players into a few dozen partitions? See
-        "Partition transforms" in the Iceberg spec.
-      - |
-        Create the table PARTITIONED BY (bucket(16, player_id)). A lookup of three players then
-        reads at most three of sixteen buckets.
-    review: |
-      Iceberg prunes files by partition values and by column statistics. A filter on player_id
-      prunes nothing in a table partitioned by day, since every day holds every player. A bucket
-      transform hashes player_id into N partitions: equality and IN filters map to their buckets.
-      Choose partitioning by the queries that matter, and keep the partition count far below the
-      number of distinct values. Sort orders add finer skipping within partitions (L19).
 
   - id: L11-2
     type: quiz
@@ -79,8 +66,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L11-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "2. Partition transforms"
+      - "3. The cost side"
     answer: ["L11-2 Quiz"]
-    review: |
-      Hidden partitioning lets queries filter on the column itself (event_time, player_id) while
-      Iceberg maps the filter to partitions, and lets the layout change later without rewriting
-      queries (partition evolution).

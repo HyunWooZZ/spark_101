@@ -2,7 +2,7 @@
 
 > 📖 Read first: (after the book) the [Spark Connect overview](https://spark.apache.org/docs/latest/spark-connect-overview.html)
 > 🎯 Quests: L16-1 🔵 · L16-2 🔵 · L16-3 🧠
-> 📜 SLA and SLOs: `quest show L16-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -51,6 +51,8 @@ Measured in this level: under FIFO, the report waited behind 557 backfill tasks;
 With Spark Connect, the DataFrame code runs in your process only as far as building plans. Anything Python the plan carries runs on the server side: a UDF is pickled on the client and unpickled in the executors' Python; a `foreachBatch` function runs in a Python worker next to the driver. So the server's Python must have the same minor version as yours (pickles are version-specific) and every library the function imports. `spark.addArtifacts(..., pyfile=True)` ships Python files to a session; platform images ship common libraries.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not `interruptAll()`?** It would also stop anything else the session runs. Tags stop exactly what you started.
 - **Why not let the server time out the session?** Minutes of everyone's executors, every time.

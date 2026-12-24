@@ -1,6 +1,6 @@
 """L10-1: each player's longest break, with the whale spread out.
 
-The SLA (`quest show L10-1`) has the rules. Run it with `quest check L10-1`.
+`quest show L10-1` has the rules. Run it with `quest check L10-1`.
 """
 
 from pyspark.sql import Window
@@ -20,8 +20,8 @@ events = (
     .select("player_id", "event_time", F.to_date("event_time").alias("day"))
 )
 
-# TODO: Correct, and one task reads a third of the rows. Which rows does a
-#       break ever compare?
+# TODO(L10-1): correct, and one task reads a third of the rows. Which rows does
+#              a break ever compare?
 by_player = Window.partitionBy("player_id").orderBy("event_time")
 gaps = (
     events.withColumn("prev_time", F.lag("event_time").over(by_player))

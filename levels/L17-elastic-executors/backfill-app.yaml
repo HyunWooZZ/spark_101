@@ -12,7 +12,7 @@ spec:
     spark.executor.memory: "512m"
     spark.executor.cores: "1"
     spark.kubernetes.executor.request.cores: "250m"
-    # Dynamic allocation, on. The bill did not move. TODO: why?
+    # TODO(L17-1): dynamic allocation is on, and the bill did not move. Why?
     spark.dynamicAllocation.enabled: "true"
     spark.dynamicAllocation.shuffleTracking.enabled: "true"
     spark.dynamicAllocation.minExecutors: "0"

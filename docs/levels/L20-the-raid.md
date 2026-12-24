@@ -2,7 +2,7 @@
 
 > 📖 Read first: your own NOTES.md files, L1 to L19
 > 🎯 Quest: L20-1 💀
-> 📜 SLA and SLOs: `quest show L20-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 

@@ -199,10 +199,7 @@ func (r *Runner) compare(ctx context.Context, cat *rest.Catalog, table string, a
 // program runs the learner's Python program as a Spark Connect client and
 // streams its output, indented. It reports whether the program exited 0.
 func (r *Runner) program(ctx context.Context, l *Level, run *Run, tag, phaseDir string) bool {
-	timeout := run.Timeout.Duration
-	if timeout == 0 {
-		timeout = 5 * time.Minute
-	}
+	timeout := run.timeLimit()
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "uv", "run", "--quiet", "--project", r.Root,
@@ -325,7 +322,7 @@ func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
 
 // grade prints the SLO table and reports whether every SLO is met.
 func (r *Runner) grade(q *Quest, sli map[string]float64) bool {
-	slos := append([]SLO{{SLI: "completed", Op: ">=", Target: 1}}, q.SLOs...)
+	slos := append([]SLO{completedSLO}, q.SLOs...)
 	if _, ok := sli["chaos_missed"]; ok {
 		slos = append(slos, SLO{SLI: "chaos_missed", Op: "<=", Target: 0, Unit: "failures"})
 	}

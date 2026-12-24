@@ -17,8 +17,14 @@ quests:
     title: Maintenance window
     points: 30
     goal: |
-      maintain.py runs the ingest (leave it as it is) and then does nothing about what it left
-      behind. Add the maintenance: compact the files, and expire the history.
+      maintain.py runs another team's ingest, one commit per day (leave it as it is), and then does
+      nothing about what it left behind. Add the maintenance, one step at a time.
+    read:
+      - "1. What accumulates"
+      - "2. The routine, as Spark procedures"
+    steps:
+      - {id: a, title: "Compact: a few small files per day become about one", slos: [output_files]}
+      - {id: b, title: "Expire: only the latest snapshot stays", slos: [output_snapshots]}
     predict: ["L19-1 Prediction"]
     answer: ["L19-1 Observation"]
     run:
@@ -51,25 +57,6 @@ quests:
         why: |
           Each snapshot pins the files it references. Compaction writes new files; until the old
           snapshots expire, the old files stay too.
-    hints:
-      - |
-        Iceberg's maintenance runs as Spark procedures: CALL lake.system.<procedure>(...). Which
-        ones rewrite data files, and which ones forget old snapshots? See "Spark Procedures" in
-        the Iceberg docs.
-      - |
-        rewrite_data_files(table => 'silver.events_live', options => map('min-input-files', '2'))
-        compacts each day's files; expire_snapshots(table => ..., older_than => ..., retain_last
-        => 1) drops the history. The default older_than is five days ago: pass the current time.
-      - |
-        After compaction, call expire_snapshots with older_than => TIMESTAMP '<now>' (build it in
-        Python) and retain_last => 1. rewrite_manifests is a good third step.
-    review: |
-      Small files come from frequent commits (streaming, hourly ingest); compaction rewrites them
-      into fewer, larger ones, optionally sorted (strategy => 'sort') for better skipping. Each
-      commit is a snapshot that keeps its files reachable for time travel; expire_snapshots
-      bounds that history and deletes files no snapshot references. rewrite_manifests and
-      remove_orphan_files complete the routine; production runs them on a schedule, and handles
-      commit conflicts with concurrent writers by retrying (or partial-progress compaction).
 
   - id: L19-2
     type: story
@@ -80,6 +67,3 @@ quests:
       task, action, result): a quota, a release of idle executors, an interrupted query, a
       checkpoint, or a maintenance routine, with numbers from record/history.jsonl.
     answer: ["L19-2 Story"]
-    review: |
-      Platform interviews probe ownership: what you enforced for every team, what it cost, and how
-      you knew it worked.

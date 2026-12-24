@@ -22,9 +22,8 @@ daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
     F.count("*").alias("purchases"),
 )
 
-# TODO: If anything below fails, this job dies and finance gets nothing.
-#       Make the whole job retry, and make sure a second run cannot add the
-#       same rows again.
+# TODO(L3-2): if anything below fails, this job dies and finance gets nothing.
+#             What has to run again then, and what would a second run add?
 spark.sql(f"CREATE TABLE IF NOT EXISTS {TABLE} (day DATE, revenue_cents BIGINT, purchases BIGINT)")
 daily.writeTo(TABLE).append()
 

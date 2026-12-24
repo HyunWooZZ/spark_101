@@ -1,6 +1,6 @@
 """L6-1: season XP without Python in the hot path.
 
-The SLA (`quest show L6-1`) has the rules. Run it with `quest check L6-1`.
+`quest show L6-1` has the rules. Run it with `quest check L6-1`.
 """
 
 from pyspark.sql import functions as F
@@ -11,8 +11,8 @@ import studio
 spark = studio.session()
 
 
-# TODO: Every row goes to a Python worker and back for this. Express the same
-#       rule with built-in functions, and remove the UDF.
+# TODO(L6-1): every row goes to a Python worker and back for this. Which
+#             built-in functions express the same rule?
 @F.udf(returnType=LongType())
 def xp_of(event_type, amount_cents):
     if event_type == "login":

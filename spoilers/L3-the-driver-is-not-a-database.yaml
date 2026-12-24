@@ -1,0 +1,46 @@
+# Spoilers for L3: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L3-1:
+  hints:
+    - |
+      Everything the pandas code does (filter, deduplicate, group, sum, count) is a DataFrame
+      operation. Where does each run: in pandas, or on the executors?
+    - |
+      functions.when / functions.sum / functions.count_if in the PySpark API reference: one
+      groupBy can compute purchases, spent_cents, and matches together.
+    - |
+      filter the event types that matter -> drop duplicate event ids -> group by player ->
+      aggregate the three columns with conditional sums -> writeTo(...).createOrReplace().
+  review: |
+    collect() and toPandas() send every row from the executors through the driver to the client.
+    On a shared Connect server that is the whole team's driver memory; on your machine it is
+    your memory. Aggregate in the cluster and write the result; read back only what a person
+    will look at.
+
+L3-2:
+  hints:
+    - |
+      After the server restarts, your session is gone for good: the client retries a lost
+      connection by itself, but it cannot bring back a session the server forgot. What does
+      the program need to do then, and what must be true of the write for that to be safe?
+    - |
+      DataFrameWriterV2: append() adds rows, createOrReplace() and overwritePartitions() replace
+      them atomically. studio.session() gives a new session; exceptions from Spark Connect are in
+      pyspark.errors.
+    - |
+      Wrap the whole job (session, read, write, check) in a loop with a few attempts and a pause
+      between them; write with an operation that gives the same table however often it runs.
+  review: |
+    A Spark Connect session lives in the server's memory, so a server restart loses every
+    session, and with it cached data and temporary views. The client retries transient network
+    errors, not lost sessions. Jobs survive restarts by being retried as a whole, which is safe
+    only when the write is idempotent: Iceberg's createOrReplace and overwritePartitions commit
+    atomically, so a second run replaces instead of adding.
+
+L3-3:
+  review: |
+    The driver holds the plan, the scheduler, broadcast variables, and every result sent to it;
+    executors hold partitions and shuffle files. With Connect, the server holds sessions too.
+    A restarted driver keeps nothing; durable state lives in tables.

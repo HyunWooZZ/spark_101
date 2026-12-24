@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Spark Joins") and chapter 12 ("Adaptive Query Execution")
 > 🎯 Quests: L9-1 🔵 · L9-2 🧠
-> 📜 SLA and SLOs: `quest show L9-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -27,6 +27,8 @@ With AQE, the big spenders' side becomes a query stage. Once it has run, Spark k
 A related runtime trick: when a partitioned fact table joins a filtered dimension, Spark can take the dimension's surviving keys and prune the fact table's partitions before scanning (`dynamicpruningexpression` in the scan's filters). It needs the join key to be the fact table's partition column.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not a `broadcast()` hint?** It works, and it is a promise: when the "small" side grows past what fits in executor memory, the hint still forces it. AQE decides from real sizes every run.
 - **Why not raise the threshold?** The platform rule exists because a broadcast once filled a driver: the driver collects the small side before broadcasting it.

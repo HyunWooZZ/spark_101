@@ -24,6 +24,8 @@ quests:
       every level. quest kills every executor after the breaks are written and restarts the
       Connect server after the revenue report. Make the job finish with three exact tables and
       every SLO met.
+    read:
+      - "How to play it"
     predict: ["L20-1 Prediction"]
     answer: ["L20-1 Observation"]
     run:
@@ -70,20 +72,3 @@ quests:
         target: 0
         unit: jobs
         why: Nothing left running on the shared server (L16).
-    hints:
-      - |
-        Run it and read the first failure, fix it, run again: the chaos comes at fixed phases, so
-        each run gets further. `quest check` prints which SLOs fail.
-      - |
-        After the restart, the session is new: settings, temp views, and caches are gone (L14).
-        After the executors die, data kept only on executors is gone, with nothing to recompute it
-        from (L4).
-      - |
-        Put session setup in one function and every step in a retry that calls it; cut lineage
-        into a table, not onto executors; partition the window by player and day; let AQE split
-        the skewed join; aggregate on the server; interrupt the exploration by tag.
-    review: |
-      Production incidents rarely come alone. The habits that carry a job through them are the
-      ones you practiced: measure before changing, keep correctness independent of caches and
-      sessions, make every write idempotent, design away skew, and leave the shared platform as
-      you found it.

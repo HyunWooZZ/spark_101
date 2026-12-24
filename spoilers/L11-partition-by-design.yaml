@@ -1,0 +1,28 @@
+# Spoilers for L11: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L11-1:
+  hints:
+    - |
+      Look at the lookup's scan in the plan: which filters reach Iceberg, and can a filter on
+      player_id skip any file of a table partitioned by day?
+    - |
+      Iceberg partitions by transforms of a column: identity, days, hours, truncate, and
+      bucket(N, col). Which one turns twenty thousand players into a few dozen partitions? See
+      "Partition transforms" in the Iceberg spec.
+    - |
+      Create the table PARTITIONED BY (bucket(16, player_id)). A lookup of three players then
+      reads at most three of sixteen buckets.
+  review: |
+    Iceberg prunes files by partition values and by column statistics. A filter on player_id
+    prunes nothing in a table partitioned by day, since every day holds every player. A bucket
+    transform hashes player_id into N partitions: equality and IN filters map to their buckets.
+    Choose partitioning by the queries that matter, and keep the partition count far below the
+    number of distinct values. Sort orders add finer skipping within partitions (L19).
+
+L11-2:
+  review: |
+    Hidden partitioning lets queries filter on the column itself (event_time, player_id) while
+    Iceberg maps the filter to partitions, and lets the layout change later without rewriting
+    queries (partition evolution).

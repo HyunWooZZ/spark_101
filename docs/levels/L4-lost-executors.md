@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 1 (RDDs and lineage) and chapter 7
 > 🎯 Quests: L4-1 🔵 · L4-2 💀 · L4-3 🎤
-> 📜 SLA and SLOs: `quest show L4-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -37,11 +37,9 @@ All three keep plans small. Only two survive the boss fight.
 
 An executor holds cached blocks, local checkpoints, and **shuffle files** (map outputs other stages fetch). Losing it means: tasks running on it are retried; shuffle files it wrote are refetched by recomputing the stage that wrote them (a `FetchFailed` and a retried stage); cached blocks are recomputed from lineage; local checkpoint blocks are lost.
 
-## The boss fight (L4-2)
-
-At `studio.phase("checkpointed")`, right after your loop, quest SIGKILLs every executor pod, waits until Kubernetes runs their replacements, and lets the program continue. Whatever your loop left on executors is gone.
-
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why SIGKILL, not a graceful delete?** A graceful delete lets Spark decommission the executor and migrate its blocks (with `spark.decommission.enabled`). Nodes that fail, or spot instances reclaimed without notice, do not wait. L17 looks at decommissioning for planned scale-downs.
 - **Why not one big query?** Without the decay, one `groupBy` would do. Recurrences (decay, running state, graph iterations) are where iterative jobs and checkpoints are needed.

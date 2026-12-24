@@ -17,8 +17,11 @@ quests:
     points: 30
     goal: |
       silver_events.py spreads the rows over 48 tasks "to use every core" and tells Iceberg not
-      to cluster them, so every task writes a file into every day. Write the same table with a
-      few files per day.
+      to cluster them, so every task writes a file into every day. Write the same table, still
+      partitioned by day, with a few files per day.
+    read:
+      - "1. Files = tasks × partitions they touch"
+      - "2. Write distribution modes"
     predict: ["L12-1 Prediction"]
     answer: ["L12-1 Observation"]
     run:
@@ -45,23 +48,6 @@ quests:
         why: |
           Thirty days fit in thirty files. Each extra file costs every reader an object storage
           request and every planner a manifest entry, on every query, forever.
-    hints:
-      - |
-        Count the files per day (the referee prints output_files). How many tasks write, and
-        how many days does each task hold rows for?
-      - |
-        Iceberg can ask Spark to cluster rows by partition before writing: the table property
-        write.distribution-mode (none, hash, range). See "Writing Distribution Modes" in the
-        Iceberg Spark docs.
-      - |
-        Drop the repartition and the 'none' (hash is the default for partitioned tables): Spark
-        then shuffles rows by day, and each day's rows reach one writer.
-    review: |
-      An Iceberg write produces one file per task per partition the task holds rows for. Random
-      or round-robin distribution gives every task every partition: tasks × partitions files.
-      Hash distribution by the partition key gives each partition to one task (AQE splits
-      oversized ones); range distribution also sorts. Compaction (L19) repairs small files after
-      the fact; distribution avoids them at the source.
 
   - id: L12-2
     type: quiz
@@ -69,7 +55,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L12-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "1. Files = tasks × partitions they touch"
+      - "2. Write distribution modes"
     answer: ["L12-2 Quiz"]
-    review: |
-      The number of files a write produces is decided by how rows are distributed among the
-      writing tasks, not by how many executors there are.

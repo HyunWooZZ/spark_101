@@ -29,8 +29,9 @@ def start(spark):
         # Duplicates of an event arrive in the same batch.
         batch.dropDuplicates(["event_id"]).writeTo(TABLE).append()
 
-    # TODO: "/tmp on the server is fine for progress." Is it, after a restart?
-    #       And what does a restarted query do with a batch already written?
+    # TODO(L18-1): "/tmp on the server is fine for progress." Is it, after a
+    #              restart? And what does a restarted query do with a batch that
+    #              was already written?
     progress = f"file:///tmp/quest-progress/{os.environ.get('QUEST_TAG', 'scratch')}/paid_events"
     return (
         purchases.writeStream.foreachBatch(write)

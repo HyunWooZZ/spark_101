@@ -1,0 +1,27 @@
+# Spoilers for L12: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L12-1:
+  hints:
+    - |
+      Count the files per day (the referee prints output_files). How many tasks write, and
+      how many days does each task hold rows for?
+    - |
+      Iceberg can ask Spark to cluster rows by partition before writing: the table property
+      write.distribution-mode (none, hash, range). See "Writing Distribution Modes" in the
+      Iceberg Spark docs.
+    - |
+      Drop the repartition and the 'none' (hash is the default for partitioned tables): Spark
+      then shuffles rows by day, and each day's rows reach one writer.
+  review: |
+    An Iceberg write produces one file per task per partition the task holds rows for. Random
+    or round-robin distribution gives every task every partition: tasks × partitions files.
+    Hash distribution by the partition key gives each partition to one task (AQE splits
+    oversized ones); range distribution also sorts. Compaction (L19) repairs small files after
+    the fact; distribution avoids them at the source.
+
+L12-2:
+  review: |
+    The number of files a write produces is decided by how rows are distributed among the
+    writing tasks, not by how many executors there are.

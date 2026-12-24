@@ -1,0 +1,62 @@
+# Spoilers for L6: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L6-1:
+  hints:
+    - |
+      The UDF is a chain of if/elif on two columns. Which built-in function expresses a chain
+      of conditions as a column?
+    - |
+      functions.when(...).when(...).otherwise(...) in the PySpark API reference.
+    - |
+      Replace the UDF call with a when chain that gives the same number for each event type,
+      and check the plan: BatchEvalPython must be gone.
+  review: |
+    Catalyst can optimize, push down, and code-generate built-in expressions, but a Python UDF
+    is opaque: Spark serializes rows to a Python worker and back (BatchEvalPython). Arrow-
+    optimized and pandas UDFs move data in columnar batches and are much faster, but are still
+    a boundary. Use them for logic SQL cannot express, not for if/else.
+
+L6-2:
+  hints:
+    - |
+      Look at the BatchScan line of the plan: its "filters=" part is what Iceberg received.
+      Is the date filter there?
+    - |
+      Iceberg prunes files with filters on the column itself (event_time) compared to
+      constants. A function applied to the column first (date_format) hides it. See "Filter
+      pushdown" in the Iceberg Spark docs.
+    - |
+      Filter on event_time against timestamp literals for the week's start and end (UTC), and
+      check that filters= on the BatchScan line now mentions event_time.
+  review: |
+    Predicate pushdown hands filters to the data source, which uses partition values and
+    file statistics (min/max per column) to skip files entirely. It works for comparisons of
+    the column with constants; wrapping the column in a function the source cannot invert
+    leaves the filter in Spark, after every row was read.
+
+L6-3:
+  hints:
+    - |
+      Read the error class in the failure: Spark 4 enables ANSI SQL mode by default. What did
+      the same expression return on Spark 3, and did anyone notice?
+    - |
+      Under ANSI mode, an invalid cast and an overflowing one raise errors instead of returning
+      NULL or a wrapped number. The try_* functions (try_cast, try_add, try_sum, ...) return
+      NULL instead, where NULL is what you mean.
+    - |
+      Use try_cast (F.expr("try_cast(item_id AS INT)")) where a non-number is expected, and keep
+      the micros as BIGINT: they do not fit in an INT.
+  review: |
+    Spark 4.0 turned spark.sql.ansi.enabled on by default. Casts of invalid strings, integer
+    overflow, division by zero, and out-of-range array access now fail the query instead of
+    producing NULL or a silently wrong number. Migrations fix the code: try_* functions where
+    NULL is the intended result, wider types where values grow. Turning ANSI off brings the
+    silent wrong answers back.
+
+L6-4:
+  review: |
+    Catalyst rewrites plans it understands: it pushes filters toward the source, prunes
+    columns, folds constants, and generates code for whole stages. Anything opaque (a Python
+    UDF, a function hiding a column from the source) stops those rewrites at its boundary.

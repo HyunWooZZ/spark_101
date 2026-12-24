@@ -20,6 +20,9 @@ quests:
     goal: |
       Fix player_stats.py so it computes liveops.player_stats in the cluster. The old script
       pulls every event into pandas on your machine and pushes the result back.
+    read:
+      - "1. Results flow through the driver"
+      - "2. Aggregate where the data is"
     predict: ["L3-1 Prediction"]
     run:
       program: player_stats.py
@@ -45,21 +48,6 @@ quests:
         why: |
           Task results go to the driver, the server every team shares; with collect or toPandas
           they go on to your machine. A report's result belongs in a table, not in memory.
-    hints:
-      - |
-        Everything the pandas code does (filter, deduplicate, group, sum, count) is a DataFrame
-        operation. Where does each run: in pandas, or on the executors?
-      - |
-        functions.when / functions.sum / functions.count_if in the PySpark API reference: one
-        groupBy can compute purchases, spent_cents, and matches together.
-      - |
-        filter the event types that matter -> drop duplicate event ids -> group by player ->
-        aggregate the three columns with conditional sums -> writeTo(...).createOrReplace().
-    review: |
-      collect() and toPandas() send every row from the executors through the driver to the client.
-      On a shared Connect server that is the whole team's driver memory; on your machine it is
-      your memory. Aggregate in the cluster and write the result; read back only what a person
-      will look at.
 
   - id: L3-2
     type: boss
@@ -68,7 +56,11 @@ quests:
     goal: |
       revenue_job.py writes finance.daily_revenue, then checks it. quest kills the Spark Connect
       server's driver pod right after the write. Make the job finish with the table exact:
-      it must recover on its own, and running it again must not count anything twice.
+      it must recover on its own, and running it again must not count anything twice. The operator
+      starts a new server in about a minute; your program keeps running meanwhile.
+    read:
+      - "3. A server restart loses sessions, not tables"
+      - "4. Retries need idempotent writes"
     predict: ["L3-2 Prediction"]
     answer: ["L3-2 Observation"]
     run:
@@ -85,24 +77,6 @@ quests:
         target: 0
         unit: rows
         why: Finance closes the books from this table; a retry that appends again doubles a day.
-    hints:
-      - |
-        After the server restarts, your session is gone for good: the client retries a lost
-        connection by itself, but it cannot bring back a session the server forgot. What does
-        the program need to do then, and what must be true of the write for that to be safe?
-      - |
-        DataFrameWriterV2: append() adds rows, createOrReplace() and overwritePartitions() replace
-        them atomically. studio.session() gives a new session; exceptions from Spark Connect are in
-        pyspark.errors.
-      - |
-        Wrap the whole job (session, read, write, check) in a loop with a few attempts and a pause
-        between them; write with an operation that gives the same table however often it runs.
-    review: |
-      A Spark Connect session lives in the server's memory, so a server restart loses every
-      session, and with it cached data and temporary views. The client retries transient network
-      errors, not lost sessions. Jobs survive restarts by being retried as a whole, which is safe
-      only when the write is idempotent: Iceberg's createOrReplace and overwritePartitions commit
-      atomically, so a second run replaces instead of adding.
 
   - id: L3-3
     type: quiz
@@ -110,8 +84,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L3-3 Quiz" in NOTES.md in your own words.
+    read:
+      - "1. Results flow through the driver"
+      - "3. A server restart loses sessions, not tables"
     answer: ["L3-3 Quiz"]
-    review: |
-      The driver holds the plan, the scheduler, broadcast variables, and every result sent to it;
-      executors hold partitions and shuffle files. With Connect, the server holds sessions too.
-      A restarted driver keeps nothing; durable state lives in tables.

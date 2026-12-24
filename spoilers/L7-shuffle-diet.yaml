@@ -1,0 +1,32 @@
+# Spoilers for L7: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L7-1:
+  hints:
+    - |
+      Read the plan: what does each Exchange carry (rows and columns), and is each one needed?
+      The SQL tab of the Spark UI shows "shuffle bytes written" per Exchange.
+    - |
+      Catalyst pushes a filter down past many operators, but not past a deduplication on
+      another column: it cannot know the duplicates are identical. And a round-robin
+      repartition() before an aggregation only adds a shuffle.
+    - |
+      Remove the repartition, filter paid purchases before deduplicating, and join the small
+      players table where the data is already small.
+  review: |
+    Every Exchange writes its input to local disk and sends it over the network. The cheapest
+    shuffle is the one that does not happen (a needless repartition); the next cheapest carries
+    fewer rows (filter first) and fewer columns (select early, though Catalyst prunes many on
+    its own). Small dimension tables join by broadcast, without shuffling the large side.
+
+L7-2:
+  review: |
+    A shuffle has a map side (partition and write blocks to local disk), a fetch (reducers
+    pull their blocks over the network), and a reduce side. spark.sql.shuffle.partitions sets
+    the reducers when adaptive execution does not; Act 3 lets AQE choose.
+
+L7-3:
+  review: |
+    Plan-level stories land well in interviews: "the plan showed five Exchanges; two were
+    needed; here is why the others were there and what removing them saved."

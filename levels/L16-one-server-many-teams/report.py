@@ -1,6 +1,6 @@
 """L16-1: finance's report, with an exploration that must not outlive it.
 
-The SLA (`quest show L16-1`) has the rules. Run it with `quest check L16-1`.
+`quest show L16-1` has the rules. Run it with `quest check L16-1`.
 """
 
 import threading
@@ -21,8 +21,7 @@ def explore():
         print(f"exploration stopped: {type(e).__name__}")
 
 
-# TODO: "The exploration stops when we exit." Does it? Make sure it does not
-#       outlive the report, without stopping anything else.
+# TODO(L16-1): "The exploration stops when we exit." Does it?
 explorer = threading.Thread(target=explore, daemon=True)
 explorer.start()
 

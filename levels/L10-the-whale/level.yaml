@@ -20,6 +20,9 @@ quests:
     goal: |
       longest_breaks.py is correct, and one task does a third of the work while the others wait.
       Spread the whale's rows over many tasks, with the same table.
+    read:
+      - "1. Skew, measured"
+      - "2. What the engine fixes and what it cannot"
     predict: ["L10-1 Prediction"]
     answer: ["L10-1 Observation"]
     run:
@@ -47,23 +50,6 @@ quests:
         why: |
           A stage takes as long as its biggest task. When one task reads many times the median,
           the stage waits on one core while the others idle.
-    hints:
-      - |
-        Find the stage with one huge task (Spark UI, Stages tab: the task summary's max vs median
-        "Shuffle Read Records"). Which operator needs all of one key's rows in one partition?
-      - |
-        AQE splits skewed partitions of joins, not of window functions or aggregations: rows a
-        window needs together must stay together. Do they all need to? Read the SLA again: which
-        rows does one break ever compare?
-      - |
-        A break only compares events of one player on one day. Partition the window by player and
-        day, and the whale's rows spread over thirty partitions instead of one.
-    review: |
-      Skew is a key with far more rows than the others; every operator that needs a key's rows
-      together (a window, a sort-merge join, a non-combinable aggregation) puts them in one task.
-      AQE's skew join splits a skewed join partition and replicates the other side; aggregations
-      combine partially on the map side. For everything else, find a finer key the logic allows
-      (here, the day), or salt: add a random part to the key, compute per salted key, and combine.
 
   - id: L10-2
     type: quiz
@@ -71,11 +57,10 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L10-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "2. What the engine fixes and what it cannot"
+      - "3. Design it away"
     answer: ["L10-2 Quiz"]
-    review: |
-      Adaptive execution fixes what runtime statistics reveal at stage boundaries: partition
-      counts, join strategies, skewed join partitions. Skew inside a window or a custom
-      aggregation is still yours to design away.
 
   - id: L10-3
     type: story
@@ -85,6 +70,3 @@ quests:
       Under "L10-3 Story" in NOTES.md, tell one Act 3 fix as an interview answer (situation, task,
       action, result), with numbers from record/history.jsonl.
     answer: ["L10-3 Story"]
-    review: |
-      Skew stories are an interview staple: say how you found it (max vs median in the stage
-      summary), why the engine could not fix it, and what you changed.

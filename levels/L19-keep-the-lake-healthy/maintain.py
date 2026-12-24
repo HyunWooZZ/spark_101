@@ -1,6 +1,6 @@
 """L19-1: another team's ingest, then your maintenance of the table it writes.
 
-The SLA (`quest show L19-1`) has the rules. Run it with `quest check L19-1`.
+`quest show L19-1` has the rules. Run it with `quest check L19-1`.
 """
 
 from pyspark.sql import functions as F
@@ -25,5 +25,7 @@ for day in [r.day for r in events.select("day").distinct().orderBy("day").collec
 print(f"{TABLE}: ingest done")
 
 # --- Maintenance: yours. ---------------------------------------------------
-# TODO: Count the files and snapshots the ingest left behind, then compact
-#       and expire them.
+# TODO(L19-1a): how many files does each day have now, and which procedure
+#               rewrites them into fewer?
+# TODO(L19-1b): how many snapshots are there after that, and what do the old ones
+#               still hold on to?
