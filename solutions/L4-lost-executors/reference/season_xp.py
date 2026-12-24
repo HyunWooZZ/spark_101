@@ -1,6 +1,6 @@
 """L4 reference: the season leaderboard, a score that decays every day.
 
-The SLA (`quest show L4-1`) has the rules. Keep studio.phase("checkpointed")
+`quest show L4-1` has the rules. Keep studio.phase("checkpointed")
 right after the loop: L4-2 kills the executors there.
 Run it with `quest check L4-1` and `quest check L4-2`.
 """
@@ -10,7 +10,7 @@ from pyspark.sql import functions as F
 import studio
 
 spark = studio.session()
-CHECKPOINT = "liveops.season_xp_checkpoint"
+DAILY, CHECKPOINT = "liveops.season_xp_daily", "liveops.season_xp_checkpoint"
 
 XP = (
     F.when(F.col("event_type") == "login", 1)
@@ -19,8 +19,13 @@ XP = (
     .otherwise(0)
 )
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"]).withColumn("xp", XP).filter("xp > 0")
-day_xp = events.groupBy(F.to_date("event_time").alias("day"), "player_id").agg(F.sum("xp").alias("xp"))
+events = spark.table("bronze.events").withColumn("xp", XP).filter("xp > 0").dropDuplicates(["event_id"])
+# Thirty days of the loop read this. Computed once and written by day, each of
+# them reads its own partition instead of bronze.events again.
+events.groupBy(F.to_date("event_time").alias("day"), "player_id").agg(F.sum("xp").alias("xp")).writeTo(
+    DAILY
+).partitionedBy("day").createOrReplace()
+day_xp = spark.table(DAILY)
 days = [r["day"] for r in day_xp.select("day").distinct().orderBy("day").collect()]
 
 season = None
@@ -32,7 +37,7 @@ for i, day in enumerate(days):
         # Yesterday's score decays, then today's XP is added.
         season = season.join(today, "player_id", "full_outer").select(
             "player_id",
-            (F.coalesce(F.col("xp"), F.lit(0)) * 9 / 10).cast("long") + F.coalesce(F.col("today"), F.lit(0)),
+            F.expr("coalesce(xp, 0) * 9 div 10 + coalesce(today, 0)"),
         ).toDF("player_id", "xp")
     # Every 5 days, write the running season to a table and continue from it:
     # the lineage starts over, and the data outlives any executor.
@@ -44,3 +49,6 @@ studio.phase("checkpointed")
 
 season.writeTo("liveops.season_xp").createOrReplace()
 print(f"liveops.season_xp written for {len(days)} days")
+
+for table in (DAILY, CHECKPOINT):  # this job's own; nobody else reads them
+    spark.sql(f"DROP TABLE IF EXISTS {table} PURGE")

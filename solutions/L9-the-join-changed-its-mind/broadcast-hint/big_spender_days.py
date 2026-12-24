@@ -1,6 +1,6 @@
 """L9-1 alternative: a broadcast hint, AQE still off.
 
-The SLA (`quest show L9-1`) has the rules. Run it with `quest check L9-1`.
+`quest show L9-1` has the rules. Run it with `quest check L9-1`.
 """
 
 from pyspark.sql import functions as F
@@ -14,9 +14,11 @@ spark = studio.session()
 spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "1m")
 spark.conf.set("spark.sql.adaptive.enabled", "false")
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"])
+raw = spark.table("bronze.events")
+events = raw.dropDuplicates(["event_id"])
 big_spenders = (
-    events.filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+    raw.filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+    .dropDuplicates(["event_id"])
     .groupBy("player_id")
     .agg(F.sum("amount_cents").alias("spent"))
     .filter(F.col("spent") >= 20000)

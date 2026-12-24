@@ -1,6 +1,6 @@
 """L13-1 wrong variant: a broadcast hint against the platform rule.
 
-The SLA (`quest show L13-1`) has the rules. Run it with `quest check L13-1`.
+`quest show L13-1` has the rules. Run it with `quest check L13-1`.
 """
 
 from pyspark.sql import functions as F

@@ -1,6 +1,6 @@
 """L12-1 wrong variant: repartition(8) instead of 48 tasks, distribution still none.
 
-The SLA (`quest show L12-1`) has the rules. Run it with `quest check L12-1`.
+`quest show L12-1` has the rules. Run it with `quest check L12-1`.
 """
 
 import studio

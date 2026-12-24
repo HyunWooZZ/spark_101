@@ -1,6 +1,6 @@
 """L8-1 reference: AQE on (the default) coalesces the shuffle partitions to the data.
 
-The SLA (`quest show L8-1`) has the rules. Run it with `quest check L8-1`.
+`quest show L8-1` has the rules. Run it with `quest check L8-1`.
 """
 
 from pyspark.sql import functions as F
@@ -8,7 +8,6 @@ from pyspark.sql import functions as F
 import studio
 
 spark = studio.session()
-
 
 paid = (
     spark.table("bronze.events")

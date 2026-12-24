@@ -1,6 +1,6 @@
 """L10-1 wrong variant: salting the final aggregation; the window still holds the whale.
 
-The SLA (`quest show L10-1`) has the rules. Run it with `quest check L10-1`.
+`quest show L10-1` has the rules. Run it with `quest check L10-1`.
 """
 
 from pyspark.sql import Window

@@ -1,6 +1,6 @@
 """L9-1 reference: AQE (the default) switches to a broadcast join at runtime.
 
-The SLA (`quest show L9-1`) has the rules. Run it with `quest check L9-1`.
+`quest show L9-1` has the rules. Run it with `quest check L9-1`.
 """
 
 from pyspark.sql import functions as F
@@ -13,9 +13,11 @@ spark = studio.session()
 # nothing over 1 MB is broadcast. Keep it.
 spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "1m")
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"])
+raw = spark.table("bronze.events")
+events = raw.dropDuplicates(["event_id"])
 big_spenders = (
-    events.filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+    raw.filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+    .dropDuplicates(["event_id"])
     .groupBy("player_id")
     .agg(F.sum("amount_cents").alias("spent"))
     .filter(F.col("spent") >= 20000)

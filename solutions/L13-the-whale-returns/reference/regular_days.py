@@ -1,6 +1,6 @@
 """L13-1 reference: let AQE call the whale's partition skewed at this data size.
 
-The SLA (`quest show L13-1`) has the rules. Run it with `quest check L13-1`.
+`quest show L13-1` has the rules. Run it with `quest check L13-1`.
 """
 
 from pyspark.sql import functions as F

@@ -1,6 +1,6 @@
 """L10-1 reference: a break compares one player's events of one day: partition by both.
 
-The SLA (`quest show L10-1`) has the rules. Run it with `quest check L10-1`.
+`quest show L10-1` has the rules. Run it with `quest check L10-1`.
 """
 
 from pyspark.sql import Window
@@ -20,11 +20,10 @@ events = (
     .select("player_id", "event_time", F.to_date("event_time").alias("day"))
 )
 
-by_player = Window.partitionBy("player_id", "day").orderBy("event_time")
+by_player_day = Window.partitionBy("player_id", "day").orderBy("event_time")
 gaps = (
-    events.withColumn("prev_time", F.lag("event_time").over(by_player))
-    .withColumn("prev_day", F.lag("day").over(by_player))
-    .filter(F.col("prev_day") == F.col("day"))
+    events.withColumn("prev_time", F.lag("event_time").over(by_player_day))
+    .filter(F.col("prev_time").isNotNull())  # a day's first event ends no break
     .withColumn(
         "gap_s",
         F.floor((F.unix_micros("event_time") - F.unix_micros("prev_time")) / 1_000_000),

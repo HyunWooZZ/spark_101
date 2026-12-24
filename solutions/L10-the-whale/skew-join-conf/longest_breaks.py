@@ -1,6 +1,6 @@
 """L10-1 wrong variant: lower AQE skew-join thresholds; a window is not a join.
 
-The SLA (`quest show L10-1`) has the rules. Run it with `quest check L10-1`.
+`quest show L10-1` has the rules. Run it with `quest check L10-1`.
 """
 
 from pyspark.sql import Window

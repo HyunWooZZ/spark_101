@@ -1,48 +1,68 @@
-"""L14-1 reference: set the session up again on every new session."""
+"""L14-1 reference: every new session gets everything the job needs."""
 
 import time
 
+from pyspark.errors import AnalysisException, PySparkException
 from pyspark.sql import functions as F
 
 import studio
 
+ATTEMPTS, PAUSE_S = 8, 15  # a new server takes about a minute
 
-def prepare(spark):
-    """Everything this job needs on a session: the view, and its cache."""
+
+def connect():
+    """A session with everything this job needs on it: the view, and its cache."""
+    spark = studio.session()
     paid = (
         spark.table("bronze.events")
         .filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+        .select("event_id", "event_time", "country", "amount_cents")
         .dropDuplicates(["event_id"])
+        .cache()
     )
-    paid.cache()
     paid.createOrReplaceTempView("paid")
     return spark
 
 
-spark = prepare(studio.session())
+spark = None  # the session in use; None when there is none, or it is lost
 
-spark.sql("""
-    SELECT to_date(event_time) AS day, sum(amount_cents) AS revenue_cents, count(*) AS purchases
-    FROM paid GROUP BY to_date(event_time)
-""").writeTo("finance.daily_revenue").createOrReplace()
-print("finance.daily_revenue written")
 
-studio.phase("first_report")
-
-for attempt in range(1, 9):
-    try:
-        spark.sql("""
-            SELECT country, sum(amount_cents) AS revenue_cents, count(*) AS purchases
-            FROM paid GROUP BY country
-        """).writeTo("finance.country_revenue").createOrReplace()
-        print("finance.country_revenue written")
-        break
-    except Exception as e:  # noqa: BLE001
-        print(f"attempt {attempt} failed: {type(e).__name__}: {str(e).splitlines()[0][:160]}")
-        time.sleep(15)
+def write(table, query):
+    """Write one report, on a new session after a failure. createOrReplace
+    makes a second run harmless."""
+    global spark
+    for attempt in range(1, ATTEMPTS + 1):
         try:
-            spark = prepare(studio.session())
-        except Exception:  # noqa: BLE001
-            pass
-else:
-    raise SystemExit("finance.country_revenue was not written")
+            spark = spark or connect()
+            spark.sql(query).writeTo(table).createOrReplace()
+            print(f"{table} written")
+            return
+        except AnalysisException:
+            raise  # a wrong query or a missing view fails the same way every time
+        except PySparkException as e:  # the server went away, or is still starting
+            print(f"{table}, attempt {attempt} failed: {type(e).__name__}")
+            spark = None
+            if attempt == ATTEMPTS:
+                raise
+            time.sleep(PAUSE_S)
+
+
+try:
+    write(
+        "finance.daily_revenue",
+        """
+        SELECT to_date(event_time) AS day, sum(amount_cents) AS revenue_cents, count(*) AS purchases
+        FROM paid GROUP BY to_date(event_time)
+        """,
+    )
+    studio.phase("first_report")
+    write(
+        "finance.country_revenue",
+        """
+        SELECT country, sum(amount_cents) AS revenue_cents, count(*) AS purchases
+        FROM paid GROUP BY country
+        """,
+    )
+finally:
+    if spark:
+        spark.catalog.uncacheTable("paid")  # the shared server's memory

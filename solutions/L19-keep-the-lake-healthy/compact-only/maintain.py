@@ -1,6 +1,6 @@
-"""L19-1 wrong variant: compaction without expiring snapshots. Another team's ingest, then your maintenance of the table it writes.
+"""L19-1 wrong variant: compaction without expiring snapshots.
 
-The SLA (`quest show L19-1`) has the rules. Run it with `quest check L19-1`.
+`quest show L19-1` has the rules. Run it with `quest check L19-1`.
 """
 
 from pyspark.sql import functions as F

@@ -1,9 +1,9 @@
-"""L19-1 reference: compact, expire, rewrite manifests. Another team's ingest, then your maintenance of the table it writes.
+"""L19-1 reference: compact, rewrite manifests, expire: another team's ingest,
+then your maintenance of the table it writes.
 
-The SLA (`quest show L19-1`) has the rules. Run it with `quest check L19-1`.
+`quest show L19-1` has the rules. Run it with `quest check L19-1`.
 """
 
-import time
 from datetime import datetime, timezone
 
 from pyspark.sql import functions as F
@@ -30,8 +30,9 @@ print(f"{TABLE}: ingest done")
 # --- Maintenance: yours. ---------------------------------------------------
 spark.sql(f"CALL lake.system.rewrite_data_files(table => '{TABLE}', options => map('min-input-files', '2'))")
 spark.sql(f"CALL lake.system.rewrite_manifests(table => '{TABLE}')")
-# older_than is compared in whole seconds: let the last commit fall before it.
-time.sleep(1.5)
-now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+# Expiring everything up to now is right for this table only: it is rebuilt every
+# night, and nothing reads it during the window. A table with readers, streams, or
+# audits keeps days of snapshots: a query that still reads an expired one fails.
+now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
 spark.sql(f"CALL lake.system.expire_snapshots(table => '{TABLE}', older_than => TIMESTAMP '{now}', retain_last => 1)")
 print(f"{TABLE}: compacted and expired")

@@ -1,6 +1,6 @@
 """L11-1 reference: bucket(16, player_id), so a lookup reads its players' buckets.
 
-The SLA (`quest show L11-1`) has the rules. Run it with `quest check L11-1`.
+`quest show L11-1` has the rules. Run it with `quest check L11-1`.
 """
 
 from pyspark.sql import functions as F

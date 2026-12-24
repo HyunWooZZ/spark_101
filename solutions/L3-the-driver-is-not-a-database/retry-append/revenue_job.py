@@ -2,12 +2,13 @@
 
 import time
 
+from pyspark.errors import AnalysisException, PySparkException
 from pyspark.sql import functions as F
 
 import studio
 
 TABLE = "finance.daily_revenue"
-ATTEMPTS = 6
+ATTEMPTS, PAUSE_S = 6, 15  # a new server takes about a minute
 
 
 def run() -> None:
@@ -34,8 +35,10 @@ for attempt in range(1, ATTEMPTS + 1):
     try:
         run()
         break
-    except Exception as e:  # a restarted server raises several kinds of errors
+    except AnalysisException:
+        raise  # a wrong query or a missing table fails the same way every time
+    except PySparkException as e:  # the server went away, or is still starting
         print(f"attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
         if attempt == ATTEMPTS:
             raise
-        time.sleep(15)
+        time.sleep(PAUSE_S)

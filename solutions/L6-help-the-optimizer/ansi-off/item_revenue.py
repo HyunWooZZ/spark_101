@@ -1,6 +1,6 @@
 """L6-3 wrong variant: ANSI off, Spark 3 semantics, silent overflow.
 
-The SLA (`quest show L6-3`) has the rules. Run it with `quest check L6-3`.
+`quest show L6-3` has the rules. Run it with `quest check L6-3`.
 """
 
 from pyspark.sql import functions as F

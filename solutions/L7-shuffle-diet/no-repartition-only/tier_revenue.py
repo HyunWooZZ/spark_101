@@ -1,6 +1,6 @@
 """L7-1: paid revenue by player tier, on a shuffle diet.
 
-The SLA (`quest show L7-1`) has the rules. Run it with `quest check L7-1`.
+`quest show L7-1` has the rules. Run it with `quest check L7-1`.
 """
 
 from pyspark.sql import functions as F

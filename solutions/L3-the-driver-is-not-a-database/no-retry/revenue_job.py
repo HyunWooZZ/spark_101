@@ -22,9 +22,6 @@ daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
     F.count("*").alias("purchases"),
 )
 
-# TODO: If anything below fails, this job dies and finance gets nothing.
-#       Make the whole job retry, and make sure a second run cannot add the
-#       same rows again.
 daily.writeTo(TABLE).createOrReplace()
 
 studio.phase("written")

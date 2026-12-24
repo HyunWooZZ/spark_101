@@ -1,6 +1,6 @@
 """L12-1 reference: no repartition, hash distribution (the default): one writer per day.
 
-The SLA (`quest show L12-1`) has the rules. Run it with `quest check L12-1`.
+`quest show L12-1` has the rules. Run it with `quest check L12-1`.
 """
 
 import studio

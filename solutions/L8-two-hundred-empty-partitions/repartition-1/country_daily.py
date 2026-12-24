@@ -1,6 +1,6 @@
 """L8-1 wrong variant: one file by an extra shuffle; the 400 tasks remain.
 
-The SLA (`quest show L8-1`) has the rules. Run it with `quest check L8-1`.
+`quest show L8-1` has the rules. Run it with `quest check L8-1`.
 """
 
 from pyspark.sql import functions as F
