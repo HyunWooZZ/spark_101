@@ -9,6 +9,7 @@ sla: |
   Finance wants finance.country_daily (day, country, revenue_cents, purchases): paid revenue per
   UTC day and country, under L1's rules. 240 rows. The table is read by dashboards that open
   every data file, and the job shares the server with everyone: no file or task it does not need.
+  A launch week brings fifty times the events, and nobody edits the job for it.
 
 quests:
   - id: L8-1
@@ -18,8 +19,8 @@ quests:
     goal: |
       country_daily.py turns adaptive execution off and asks for 400 shuffle partitions, settings
       someone tuned for launch week. It writes hundreds of tiny files and runs hundreds of tasks
-      for 240 rows. Make it write a handful of files with a handful of tasks, without tuning a
-      partition count for this job.
+      for 240 rows. Make it write a handful of files with a handful of tasks, without fixing a
+      partition count in the job, high or low: launch week comes back.
     read:
       - "1. Why a fixed partition count is wrong"
       - "2. Query stages and runtime statistics"
@@ -57,6 +58,14 @@ quests:
         why: |
           A task is scheduled, launched, and reported even when its partition is empty. Hundreds
           of tasks for a few kilobytes are pure overhead on a shared server.
+      - sli: partition_cap
+        op: ">="
+        target: 200
+        unit: partitions
+        why: |
+          The most tasks the job could use on a big day: the smallest partition count that a step
+          of its plan is held to. A count that fits today's data makes launch week run in a few
+          huge tasks. 200 is what Spark plans when nobody sets one.
 
   - id: L8-2
     type: quiz

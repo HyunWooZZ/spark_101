@@ -138,6 +138,7 @@ Execution SLIs. All are counts, never seconds, so a slow runner grades the same 
 | `skew_ratio` | per stage that reads a shuffle with 4 or more tasks: the most shuffle records one task read over the median; the run's worst stage |
 | `result_bytes` | task result sizes (what reaches the driver, and through it the client) |
 | `exchanges`, `sort_merge_joins`, `broadcast_joins`, `python_udfs`, `max_plan_operators` | the final physical plan (the last `SparkListenerSQLAdaptiveExecutionUpdate`, or the start event's plan) |
+| `partition_cap` | the same plan: the fewest partitions a shuffle or a `coalesce()` of the run is held to, so how far the job can spread when the data grows |
 | `output_files`, `output_snapshots` | data files in the output tables' current snapshots, and snapshots their metadata tracks, from the catalog |
 | `jobs_unfinished` | tagged jobs with no end event (left running on the shared server; quest cancels them after grading) |
 | `report_waited_tasks` | tasks of other jobs that started between the first `report`-tagged job's submission and its first task (how long the report stood in line) |

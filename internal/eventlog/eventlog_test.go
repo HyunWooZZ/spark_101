@@ -140,3 +140,78 @@ func TestRunningOnlyInLiveApp(t *testing.T) {
 		t.Fatalf("%d live applications, want 1 (the second Connect attempt)", len(run.live))
 	}
 }
+
+// aggregate is the plan of L8's report: two shuffles, and a last step that
+// each variant writes its own way.
+func aggregate(width, last, lastDetails string) string {
+	return `== Physical Plan ==
+AdaptiveSparkPlan (20)
++- == Final Plan ==
+   ResultQueryStage (9), Statistics(sizeInBytes=8.0 EiB)
+   +- AppendData (8)
+` + last + `         +- * HashAggregate (6)
+            +- AQEShuffleRead (5)
+               +- ShuffleQueryStage (4), Statistics(sizeInBytes=1200.0 B, rowCount=50)
+                  +- Exchange (3)
+                     +- BatchScan lake.bronze.events (1)
++- == Initial Plan ==
+   Exchange (12)
+   +- BatchScan lake.bronze.events (1)
+
+
+(1) BatchScan lake.bronze.events
+Output [2]: [event_id#1, country#2]
+
+(3) Exchange
+Input [2]: [event_id#1, country#2]
+Arguments: hashpartitioning(event_id#1, country#2, ` + width + `), ENSURE_REQUIREMENTS, [plan_id=375]
+
+(5) AQEShuffleRead
+Input [2]: [event_id#1, country#2]
+Arguments: coalesced
+
+` + lastDetails + `(12) Exchange
+Input [2]: [event_id#1, country#2]
+Arguments: hashpartitioning(event_id#1, country#2, 3), ENSURE_REQUIREMENTS, [plan_id=39]
+
+(20) AdaptiveSparkPlan
+Output: []
+Arguments: isFinalPlan=true
+`
+}
+
+func TestPartitionCap(t *testing.T) {
+	exchange := func(args string) string {
+		return "(7) Exchange\nInput [1]: [day#3]\nArguments: " + args + ", [plan_id=914]\n\n"
+	}
+	for _, c := range []struct {
+		name, plan string
+		want       int
+	}{
+		{"Spark's own count, merged by AQE", aggregate("200", "", ""), 200},
+		{"a small count, with AQE on", aggregate("2", "", ""), 2},
+		{"coalesce(1)", aggregate("200", "      +- Coalesce (7)\n", "(7) Coalesce\nInput [1]: [day#3]\nArguments: 1\n\n"), 1},
+		{"repartition(1)", aggregate("200", "      +- Exchange (7)\n", exchange("SinglePartition, REPARTITION_BY_NUM")), 1},
+		{"repartition(4, day)", aggregate("200", "      +- Exchange (7)\n", exchange("hashpartitioning(day#3, 4), REPARTITION_BY_NUM")), 4},
+		{"a sort", aggregate("200", "      +- Exchange (7)\n", exchange("rangepartitioning(day#3 ASC NULLS FIRST, 200), ENSURE_REQUIREMENTS")), 200},
+		{"rebalance", aggregate("200", "      +- Exchange (7)\n", exchange("RoundRobinPartitioning(200), REBALANCE_PARTITIONS_BY_NONE")), 200},
+		{"a total needs one partition", aggregate("200", "      +- Exchange (7)\n", exchange("SinglePartition, ENSURE_REQUIREMENTS")), 200},
+		{"no shuffle", "== Physical Plan ==\n* Project (2)\n+- BatchScan lake.bronze.events (1)\n\n\n(1) BatchScan lake.bronze.events\nOutput: []\n", 0},
+	} {
+		if got := PartitionCap(c.plan); got != c.want {
+			t.Errorf("%s: PartitionCap = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// The smoke test's queries keep Spark's default, and count rows: the single
+// partition of a total is not a cap.
+func TestPartitionCapOfTheSmokeTest(t *testing.T) {
+	run, err := Read("testdata/smoke", "smoke")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := run.SLIs()["partition_cap"]; got != 200 {
+		t.Errorf("partition_cap = %v, want 200", got)
+	}
+}

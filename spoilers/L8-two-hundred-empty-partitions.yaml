@@ -19,8 +19,10 @@ L8-1:
     A fixed spark.sql.shuffle.partitions is right for one data size at most. With AQE on (the
     default since Spark 3.2), Spark sizes the reduce side after the map side finished, from
     real statistics: partitions are merged toward spark.sql.adaptive.advisoryPartitionSizeInBytes,
-    so a small day runs a few tasks and a big day many. coalesce(1) also gives one file, but
-    runs the whole reduce side in one task on every day, however big.
+    so a small day runs a few tasks and a big day many. Setting the count to 2, or calling
+    coalesce(1) or repartition(1), writes few files today as well, but holds every day to that
+    many tasks, however big: AQE merges the partitions a shuffle was planned with, and does not
+    plan more. partition_cap measures that.
 
 L8-2:
   review: |

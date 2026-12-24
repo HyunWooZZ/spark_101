@@ -27,6 +27,8 @@ stage 2: AQEShuffleRead (coalesced, 1 partition) → final aggregate → write 1
 
 The target size is `spark.sql.adaptive.advisoryPartitionSizeInBytes` (64 MB by default); `spark.sql.adaptive.coalescePartitions.minPartitionSize` keeps it from going too small. A small day runs a few tasks, a big day many, with the same code.
 
+The merging goes one way. The map side has already split its output into the planned number of partitions (200 unless something sets it), and AQE merges those; apart from splitting skewed ones (L10), it does not make more. So the planned number is not the number of tasks you get, but the most you can get. The referee reads it from the plan as `partition_cap`: the smallest partition count that a step of your job is held to.
+
 ### 3. Files follow tasks
 
 An Iceberg write without a requested distribution writes one file per task (per table partition) that received rows. Fewer, fuller reduce partitions mean fewer, larger files. The referee counts the data files in your table's snapshot as `output_files`.
@@ -35,8 +37,9 @@ An Iceberg write without a requested distribution writes one file per task (per 
 
 > 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
-- **Why not `coalesce(1)`?** One file, but the whole reduce side then runs in one task on every day, however big. AQE sizes it to the data.
-- **Why not a smaller count, say 2?** It passes here, and is wrong again the next time the data grows tenfold. That is the trap the old setting fell into.
+- **Why not `coalesce(1)`?** One file, but the last stage then runs in one task on every day, however big. AQE sizes it to the data.
+- **Why not a smaller count, say 2?** It writes 2 files with a dozen tasks today, and is wrong again the next time the data grows tenfold. That is the trap the old setting fell into, from the other side, and the reason for the `partition_cap` SLO.
+- **When is a fixed count right?** When something outside the job sets it, such as a partner who takes exactly 8 files. Then it is a requirement, not a guess about the data's size.
 - **What about write distribution?** Iceberg's `write.distribution-mode` (L11) asks Spark to cluster rows by table partition before writing, which also bounds the files per partition.
 
 ## What changed since the book

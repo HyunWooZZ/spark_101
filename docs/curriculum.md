@@ -33,7 +33,7 @@ The reports are correct now, but settings tuned for one data size are wrong for 
 
 | Level | Book | You learn | Boss fight |
 |---|---|---|---|
-| [L8 Two Hundred Empty Partitions](levels/L8-two-hundred-empty-partitions.md) | Ch. 12 | AQE basics, query stages and runtime statistics, partition coalescing, output files vs tasks (`output_files`, `tasks`) | (none: a hand-tuned job, then a quiz) |
+| [L8 Two Hundred Empty Partitions](levels/L8-two-hundred-empty-partitions.md) | Ch. 12 | AQE basics, query stages and runtime statistics, partition coalescing, output files vs tasks (`output_files`, `tasks`, `partition_cap`) | (none: a hand-tuned job, then a quiz) |
 | [L9 The Join Changed Its Mind](levels/L9-the-join-changed-its-mind.md) | Ch. 7, 12 | Static size estimates vs runtime sizes, sort-merge to broadcast at runtime, local shuffle reads, dynamic partition pruning (`sort_merge_joins`) | (none: big spenders joined back to every event) |
 | [L10 The Whale](levels/L10-the-whale.md) | Ch. 7, 12 | Data skew: what AQE's skew join splits and what it cannot (windows, non-combinable aggregations), finer keys, salting (`skew_ratio` in shuffle records) | One player makes 30% of the events (`hot_key_ratio: 0.3`); Act 3 quiz and story |
 
