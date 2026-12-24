@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -501,6 +502,7 @@ func (r *Run) SLIs() map[string]float64 {
 		"python_udfs":         0,
 		"sort_merge_joins":    0,
 		"broadcast_joins":     0,
+		"partition_cap":       0,
 	}
 	m["jobs_unfinished"] = float64(len(r.Running()))
 	m["report_waited_tasks"] = float64(r.waited("report"))
@@ -538,6 +540,9 @@ func (r *Run) SLIs() map[string]float64 {
 		}
 		if n := float64(Operators(plan)); n > m["max_plan_operators"] {
 			m["max_plan_operators"] = n
+		}
+		if n := float64(PartitionCap(plan)); n > 0 && (m["partition_cap"] == 0 || n < m["partition_cap"]) {
+			m["partition_cap"] = n
 		}
 	}
 	return m
@@ -586,6 +591,59 @@ func Operators(plan string) int {
 		}
 	}
 	return n
+}
+
+var (
+	// planNode is an operator of a plan tree and its number: "Exchange (5)".
+	planNode = regexp.MustCompile(`\b(Exchange|Coalesce) \((\d+)\)`)
+	// shuffleWidth is the partition count in an Exchange's arguments, such as
+	// "hashpartitioning(day#1, country#2, 200), ENSURE_REQUIREMENTS, ...".
+	shuffleWidth = regexp.MustCompile(`(\d+)\), [A-Z_]+`)
+	coalesceTo   = regexp.MustCompile(`^\d+`)
+)
+
+// PartitionCap is the fewest partitions that a step of the plan that ran can
+// spread its rows over, however much data comes: the count a shuffle writes,
+// or the one a coalesce() leaves. Adaptive execution merges the partitions of
+// a shuffle and splits skewed ones, but plans no wider shuffle, so a small
+// count set by hand stays a cap with it on. 0 means no step has one.
+//
+// A shuffle into a single partition because the query needs it (a total, a
+// LIMIT) does not count: nobody chose that number. repartition(1) does.
+func PartitionCap(plan string) int {
+	least := 0
+	for _, node := range planNode.FindAllStringSubmatch(treePart(plan), -1) {
+		args := arguments(plan, node[2], node[1])
+		n := 0
+		switch {
+		case node[1] == "Coalesce":
+			n, _ = strconv.Atoi(coalesceTo.FindString(args))
+		case strings.HasPrefix(args, "SinglePartition, ENSURE_REQUIREMENTS"):
+		case strings.HasPrefix(args, "SinglePartition"):
+			n = 1
+		default:
+			if m := shuffleWidth.FindStringSubmatch(args); m != nil {
+				n, _ = strconv.Atoi(m[1])
+			}
+		}
+		if n > 0 && (least == 0 || n < least) {
+			least = n
+		}
+	}
+	return least
+}
+
+// arguments returns the "Arguments:" line of operator number id in the
+// details that formatted explain output appends to the tree.
+func arguments(plan, id, op string) string {
+	_, details, ok := strings.Cut(plan, "\n("+id+") "+op)
+	if !ok {
+		return ""
+	}
+	details, _, _ = strings.Cut(details, "\n\n")
+	_, args, _ := strings.Cut(details, "\nArguments: ")
+	args, _, _ = strings.Cut(args, "\n")
+	return args
 }
 
 // Has reports whether any plan contains an operator named op.
