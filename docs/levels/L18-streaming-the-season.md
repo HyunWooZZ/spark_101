@@ -22,9 +22,11 @@ durable checkpoint     offsets written before a batch, a commit written after it
 idempotent sink        writing the same batch twice changes nothing
 ```
 
-On restart, Spark reads the checkpoint: batches with a commit are done; a batch with offsets but no commit is **replayed**. A checkpoint in the server pod's `/tmp` dies with the pod, and the restarted query starts from the beginning. `studio.checkpoint(name)` gives a location on the node that survives the pod.
+On restart, Spark reads the checkpoint: batches with a commit are done; a batch with offsets but no commit is **replayed**. So the checkpoint must outlive whatever runs the query: a pod's own file system goes with the pod. The lab has a location on the node, `studio.checkpoint(name)`; production uses object storage.
 
-The replayed batch was possibly already written. `foreachBatch` with a plain append writes it twice; `MERGE INTO ... WHEN NOT MATCHED THEN INSERT` on a key makes the second write a no-op. Iceberg's own streaming sink (`writeStream.format("iceberg")`) records batch IDs in its commits and skips a batch it already committed.
+A replayed batch was possibly already written. Ask of any sink: what happens when the same batch arrives twice? Two designs make the second write a no-op: a write keyed on the event (`MERGE INTO ... WHEN NOT MATCHED THEN INSERT`), or a sink that remembers which batches it committed, as Iceberg's own streaming sink does (`writeStream.format("iceberg")`).
+
+A `MERGE` looks for matches in the target. Without a condition on the target's partitions it reads the whole table for every micro-batch, a little slower each day. Match on the partition column too when the source has it.
 
 ### 3. State, watermarks, and late data
 

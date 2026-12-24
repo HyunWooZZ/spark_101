@@ -12,7 +12,9 @@ L17-1:
       executors that hold shuffle data, so later stages can read it. Read the default of
       spark.dynamicAllocation.shuffleTracking.timeout.
     - |
-      Set spark.dynamicAllocation.shuffleTracking.timeout to about 15 seconds.
+      Set spark.dynamicAllocation.shuffleTracking.timeout to about 15 seconds. That suits the lab's
+      one-minute wait; a real job sets minutes, since releasing shuffle data too early means
+      computing it again.
   review: |
     Dynamic allocation adds executors when tasks queue up (schedulerBacklogTimeout) and removes
     them after executorIdleTimeout. An executor holding shuffle files is kept so later stages can

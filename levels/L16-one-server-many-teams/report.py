@@ -5,6 +5,7 @@
 
 import threading
 
+from pyspark.errors import PySparkException
 from pyspark.sql import functions as F
 
 import studio
@@ -17,7 +18,7 @@ def explore():
     try:
         total = spark.range(0, 10**12, 1, 10_000).select(F.sum(F.col("id") % 7)).collect()[0][0]
         print(f"exploration: {total}")
-    except Exception as e:  # noqa: BLE001 - an interrupted exploration is fine
+    except PySparkException as e:  # an interrupted exploration is fine
         print(f"exploration stopped: {type(e).__name__}")
 
 

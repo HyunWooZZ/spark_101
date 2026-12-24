@@ -26,9 +26,9 @@ def xp_of(event_type, amount_cents):
 
 xp = (
     spark.table("bronze.events")
-    .dropDuplicates(["event_id"])
     .withColumn("xp", xp_of("event_type", "amount_cents"))
     .filter("xp > 0")
+    .dropDuplicates(["event_id"])
     .groupBy("player_id")
     .agg(F.sum("xp").alias("xp"))
 )

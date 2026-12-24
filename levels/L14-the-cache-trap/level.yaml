@@ -18,7 +18,8 @@ quests:
     goal: |
       reports.py caches the paid purchases in a temp view and writes the two reports from it.
       It already retries with a new session when the server goes away, and quest restarts the
-      server right after the first report. Make the second report come out exact anyway.
+      server right after the first report. Make the second report come out exact anyway, and
+      release the cache when the job is done.
     read:
       - "1. What a Spark Connect session owns"
       - "3. Make setup repeatable"

@@ -18,7 +18,7 @@ XP = (
     .otherwise(0)
 )
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"]).withColumn("xp", XP).filter("xp > 0")
+events = spark.table("bronze.events").withColumn("xp", XP).filter("xp > 0").dropDuplicates(["event_id"])
 day_xp = events.groupBy(F.to_date("event_time").alias("day"), "player_id").agg(F.sum("xp").alias("xp"))
 days = [r["day"] for r in day_xp.select("day").distinct().orderBy("day").collect()]
 
@@ -31,7 +31,7 @@ for i, day in enumerate(days):
         # Yesterday's score decays, then today's XP is added.
         season = season.join(today, "player_id", "full_outer").select(
             "player_id",
-            (F.coalesce(F.col("xp"), F.lit(0)) * 9 / 10).cast("long") + F.coalesce(F.col("today"), F.lit(0)),
+            F.expr("coalesce(xp, 0) * 9 div 10 + coalesce(today, 0)"),
         ).toDF("player_id", "xp")
     # TODO(L4-1): season's plan now contains every day so far. How can it forget
     #             them, and which way of forgetting survives L4-2?

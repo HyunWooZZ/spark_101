@@ -15,14 +15,16 @@ L13-1:
     - |
       Lower spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes for this session to a
       few times the 128 KB partition size, then look for "skew" on the SortMergeJoin in the
-      final plan. Salting the join key is the manual alternative.
+      final plan. Salting the join key is the manual alternative. Or ask whether the join needs
+      every event at all: what could you count before it?
   review: |
     AQE's skew join splits a skewed partition of one side into pieces of about the advisory
     size and replicates the matching partition of the other side to each piece. It applies to
     sort-merge and shuffled hash joins whose sides are shuffles, when a partition passes both
     the factor and the size threshold; the defaults are tuned for production sizes. Salting
     does the same by hand: add a random salt to the skewed side's key and explode the other
-    side over all salts.
+    side over all salts. Here, aggregating first is simpler than both: with one row per player
+    and day, no key is heavy when the join starts.
 
 L13-2:
   review: |

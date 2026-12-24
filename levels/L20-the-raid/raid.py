@@ -7,6 +7,7 @@ are. Run it with `quest check L20-1`.
 
 import threading
 
+from pyspark.errors import PySparkException
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 
@@ -23,7 +24,7 @@ def explore():
     """An analyst's what-if, started beside the job."""
     try:
         print("exploration:", spark.range(0, 10**12, 1, 10_000).select(F.sum(F.col("id") % 7)).collect()[0][0])
-    except Exception as e:  # noqa: BLE001
+    except PySparkException as e:
         print(f"exploration stopped: {type(e).__name__}")
 
 

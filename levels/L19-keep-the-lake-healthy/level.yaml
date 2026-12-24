@@ -6,10 +6,11 @@ guide: docs/levels/L19-keep-the-lake-healthy.md
 notes: NOTES.md
 
 sla: |
-  silver.events_live is written by another team's ingest, one commit per day, a few small files
-  each (it is not yours to change). You own its maintenance: every event once, partitioned by
-  day, in about one file per day, and no history kept beyond the latest snapshot: storage pays
-  for every snapshot's files until they expire.
+  silver.events_live is rebuilt every night by another team's ingest, one commit per day, a few
+  small files each (it is not yours to change). You own its maintenance: every event once,
+  partitioned by day, in about one file per day. Nobody reads the table during the maintenance
+  window or travels back in it, so no history stays beyond the latest snapshot: storage pays for
+  every snapshot's files until they expire.
 
 quests:
   - id: L19-1
@@ -24,7 +25,7 @@ quests:
       - "2. The routine, as Spark procedures"
     steps:
       - {id: a, title: "Compact: a few small files per day become about one", slos: [output_files]}
-      - {id: b, title: "Expire: only the latest snapshot stays", slos: [output_snapshots]}
+      - {id: b, title: "Expire: nobody reads this table's history, so only the latest snapshot stays", slos: [output_snapshots]}
     predict: ["L19-1 Prediction"]
     answer: ["L19-1 Observation"]
     run:

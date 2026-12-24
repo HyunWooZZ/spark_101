@@ -21,7 +21,7 @@ Every row an Exchange receives is serialized, written to local disk, and fetched
 
 ### 2. Three ways to shrink a shuffle
 
-1. **Do not shuffle**: a `repartition(200)` before an aggregation adds a round-robin shuffle that the aggregation's own shuffle then undoes.
+1. **Do not shuffle**: does anything after an Exchange need the distribution it made? A shuffle whose work the next shuffle undoes can go.
 2. **Fewer rows**: filter before the shuffle. Catalyst pushes filters down past many operators, but not past `dropDuplicates` on another column: it cannot know the duplicates are identical, so moving the filter could change which row survives.
 3. **Fewer columns**: select what you need early. Catalyst prunes unused columns on its own in most plans, but not columns an operator above still references.
 

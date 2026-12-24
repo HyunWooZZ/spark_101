@@ -30,7 +30,7 @@ In the Spark UI: Stages tab, a stage's summary metrics, max vs median of "Shuffl
 
 ### 3. Design it away
 
-- **A finer key the logic allows.** Read the requirement again: a break compares two events of the same player *on the same day*. Partitioning by (player, day) is exactly as correct and spreads the whale over thirty partitions.
+- **A finer key the logic allows.** An operator needs rows together only if one output value compares them. Take one row of your output table and ask: which input rows decide its value, and which of those does it ever compare with each other? If that is less than everything the key owns, the smaller group is just as correct a key, and a heavy player falls apart into many of them.
 - **Salting** when no such key exists: add a random part (`salt = hash(x) % n`) to the key, compute per salted key, then combine the partial results per real key. It works for combinable logic (sums, maxes of partial maxes), not for a window whose rows must be in order together.
 
 ## Why this way? / Other options

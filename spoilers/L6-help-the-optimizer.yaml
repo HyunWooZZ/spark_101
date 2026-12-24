@@ -46,8 +46,8 @@ L6-3:
       NULL or a wrapped number. The try_* functions (try_cast, try_add, try_sum, ...) return
       NULL instead, where NULL is what you mean.
     - |
-      Use try_cast (F.expr("try_cast(item_id AS INT)")) where a non-number is expected, and keep
-      the micros as BIGINT: they do not fit in an INT.
+      Use Column.try_cast("bigint") where a non-number is expected, and keep the micros as BIGINT:
+      they do not fit in an INT. (try_cast to INT would call a number beyond 2^31 a non-number.)
   review: |
     Spark 4.0 turned spark.sql.ansi.enabled on by default. Casts of invalid strings, integer
     overflow, division by zero, and out-of-range array access now fail the query instead of

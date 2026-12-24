@@ -41,10 +41,10 @@ Resource isolation needs other levers: **fair scheduler pools** (weighted shares
 ```
 spark.scheduler.mode = FIFO (default)   jobs in submission order: the first job's pending tasks take every free slot
 spark.scheduler.mode = FAIR             a newly submitted job gets the next free slot; jobs share the executors
-spark.scheduler.pool (local property)   FAIR mode only: which pool a thread's jobs go to, for weights and minimum shares
+spark.scheduler.pool (local property)   which pool a thread's jobs go to, for weights and minimum shares
 ```
 
-Measured in this level: under FIFO, the report waited behind 557 backfill tasks; under FAIR, behind 2. Setting pools while leaving the mode FIFO changes nothing: pools are ignored in FIFO mode.
+The mode belongs to the application (it is read once, when it starts); the pool belongs to the thread that submits a job. `report_waited_tasks` counts the backfill tasks that started while the report stood in line, so you can try the mode and the pools one at a time. Which of the two moves the number, and what does the other one need before it can?
 
 ### 5. The client is not the server
 

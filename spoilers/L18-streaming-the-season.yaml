@@ -14,7 +14,8 @@ L18-1:
     - |
       A durable checkpoint makes Spark replay the batch that was running at the crash. Make the
       sink idempotent too: in foreachBatch, MERGE INTO finance.paid_events on event_id instead of
-      appending.
+      appending. Match on day as well: the table is partitioned by it, so each batch then reads
+      only its own days.
   review: |
     Exactly-once in Structured Streaming = a replayable source (Iceberg snapshots, Kafka
     offsets) + progress in a durable checkpoint (offsets written before a batch, commits after)

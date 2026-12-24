@@ -28,15 +28,19 @@ Iceberg partitions by **transforms** of columns, which queries never mention (hi
 | Transform | Example | Good for |
 |---|---|---|
 | `days(ts)`, `hours(ts)` | `days(event_time)` | time-range filters |
-| `bucket(N, col)` | `bucket(16, player_id)` | equality and IN on a high-cardinality key; joins (storage-partitioned) |
+| `bucket(N, col)` | `bucket(32, order_id)` | equality and IN on a high-cardinality key; joins (storage-partitioned) |
 | `truncate(W, col)` | `truncate(4, item_id)` | prefixes, ranges of strings or numbers |
 | `identity(col)` | `country` | low-cardinality columns |
 
-`bucket(16, player_id)` hashes players into 16 partitions: a lookup of three players reads at most three of them.
+Before you choose, answer three questions about the lookup:
+
+1. Which column does its filter name, and does it ask for one value, a list, or a range?
+2. With each transform, how many partitions can hold a matching row?
+3. How many partitions, and so files, does that transform make in total?
 
 ### 3. The cost side
 
-Every partition multiplies files: `identity(player_id)` would make twenty thousand partitions, each a tiny file (or many). Planning, writing, and maintenance pay per file. Choose the layout for the queries that matter, with a partition count far below the key's distinct values.
+Every partition multiplies files: partitioning by a column with twenty thousand values makes twenty thousand partitions, each a tiny file (or many). Planning, writing, and maintenance pay per file. Choose the layout for the queries that matter, with a partition count far below the key's distinct values.
 
 ## Why this way? / Other options
 

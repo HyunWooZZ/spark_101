@@ -6,9 +6,8 @@ L4-1:
   hints:
     - |
       A plan is the whole recipe from the source table. After thirty iterations, the recipe
-      for today's leaderboard contains every previous day, and the analyzer gives up on it
-      (read the error: raising the limit it names only postpones the problem). How can a
-      DataFrame forget its recipe and keep only its result?
+      for today's leaderboard contains every previous day (max_plan_operators counts them).
+      How can a DataFrame forget its recipe and keep only its result?
     - |
       DataFrame.localCheckpoint() and DataFrame.checkpoint() in the PySpark API reference, and
       writing an intermediate table and reading it back. All three cut the lineage.
@@ -17,9 +16,11 @@ L4-1:
       loop from the materialized DataFrame.
   review: |
     Lineage lets Spark recompute any lost partition from the source, but it is also the plan
-    the driver must analyze and optimize for every action. Thirty days of it is more than the
-    analyzer will resolve ("Max iterations (100) reached for batch Resolution"). Iterative jobs
-    cut it periodically; L4-2 shows that the three ways to cut it are not equally safe.
+    the driver must analyze and optimize for every action. It grows with every iteration, until
+    the analyzer gives up ("Max iterations (100) reached for batch Resolution"). Iterative jobs
+    cut it periodically; L4-2 shows that the three ways to cut it are not equally safe. One more
+    saving, not graded: write the XP per player and day once, partitioned by day, and let the
+    loop read that instead of deriving it from bronze.events after every cut.
 
 L4-2:
   hints:

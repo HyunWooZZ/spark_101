@@ -34,7 +34,7 @@ Leaves are scans. Above them, filters and projections run in the same stage (who
 
 ### 3. Exchanges come from required distributions
 
-An aggregation on keys K needs all rows with the same K in one partition. Spark inserts an Exchange **only if the child's partitioning does not already satisfy it**. Hash partitioning on a subset of K satisfies it: rows partitioned by `player_id` already have every `(player_id, day)` together. One `repartition("player_id")` can serve two aggregations.
+An aggregation on keys K needs all rows with the same K in one partition. Spark inserts an Exchange **only if the child's partitioning does not already satisfy it**. Hash partitioning on a subset of K satisfies it: rows partitioned by `player_id` already have every `(player_id, day)` together. So the order and the keys of your operators decide how many Exchanges a plan needs: which single partitioning would satisfy every aggregation in yours?
 
 ## Why this way? / Other options
 

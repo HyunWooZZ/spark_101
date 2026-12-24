@@ -24,7 +24,7 @@ Three actions, three reads. The `count()` for a log line costs as much as a repo
 
 ### 2. Caching shares work between actions
 
-`paid.cache()` marks the DataFrame. The first action that computes it stores its partitions on the executors (memory, spilling to disk), and later actions read them from there instead of from the lake. `unpersist()` frees them. With Spark Connect, the cache belongs to the **server**: it outlives your program and every session on the server shares it, until someone unpersists it.
+`paid.cache()` marks the DataFrame. The first action that computes it stores its partitions on the executors (memory, spilling to disk), and later actions read them from there instead of from the lake. `unpersist()` frees them; in a `finally`, it also runs when a report fails. A cache keeps every column it is given, so select the ones you need first. With Spark Connect, the cache belongs to the **server**: it outlives your program and every session on the server shares it, until someone unpersists it.
 
 ### 3. With Spark Connect, plans are checked late
 

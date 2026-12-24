@@ -3,8 +3,6 @@
 Run: uv run python levels/L5-read-the-plan/explain_me.py
 """
 
-from pyspark.sql import functions as F
-
 import studio
 
 spark = studio.session()

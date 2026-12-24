@@ -110,6 +110,14 @@ Learner feedback on Kafka Quest (2026-12): a quest's facts were spread over the 
 
 The brief is generated: the data, the failures, and the time limit from `run:`, each table's columns and rule from the referee's own answer (`internal/quest/answers.go`), the `TODO` lines from the files. So it cannot drift from what `quest check` plays. `level.yaml` adds `read:` (guide headings) and, on missions whose parts have SLOs of their own, `steps:`. A failed check names the missed SLOs, or the step to do next; boss fights have no steps, since finding the cause is the exercise. `go test` keeps steps, `TODO`s, headings, and spoilers in agreement (`internal/quest/brief_test.go`).
 
+### Good practice in every example
+
+Learners copy what they read, so code may be wrong only on purpose:
+
+- **A starter has the mistakes its level is about, and no others.** What an earlier level taught, a later starter already does.
+- **A reference is written as we would write it at work**, not only so that it passes. The rules are in the `solutions` branch's README: filter before deduplicating, read an input once, cache little and give it back in a `finally`, retry only what another attempt can fix and fail loudly, write so that a second run changes nothing, and stop what the job started.
+- **A lab shortcut says that it is one**, where the learner meets it (timeouts of seconds in L17, keeping a single snapshot in L19).
+
 ### How quests are graded
 
 | Quest kind | Learner provides | quest does | Referee measures |

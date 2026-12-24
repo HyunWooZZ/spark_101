@@ -24,6 +24,7 @@ quests:
     read:
       - "1. Lineage is both a safety net and a cost"
       - "2. Three ways to cut the lineage"
+      - "3. A loop runs its input again and again"
     predict: ["L4-1 Prediction"]
     run:
       program: season_xp.py
@@ -61,7 +62,7 @@ quests:
       your program goes on. The job must still finish exact, with small plans.
     read:
       - "2. Three ways to cut the lineage"
-      - "3. What an executor takes with it"
+      - "4. What an executor takes with it"
     predict: ["L4-2 Prediction"]
     answer: ["L4-2 Observation"]
     run:

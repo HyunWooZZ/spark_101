@@ -16,9 +16,11 @@ spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "1m")
 #             the planner pick without it, and why?
 spark.conf.set("spark.sql.adaptive.enabled", "false")
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"])
+raw = spark.table("bronze.events")
+events = raw.dropDuplicates(["event_id"])
 big_spenders = (
-    events.filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+    raw.filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+    .dropDuplicates(["event_id"])
     .groupBy("player_id")
     .agg(F.sum("amount_cents").alias("spent"))
     .filter(F.col("spent") >= 20000)
