@@ -46,7 +46,7 @@ for attempt in range(1, ATTEMPTS + 1):
     except AnalysisException:
         raise  # a wrong query or a missing view fails the same way every time
     except PySparkException as e:  # the server went away, or is still starting
-        print(f"attempt {attempt} failed: {type(e).__name__}")
+        print(f"attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
         spark = None
         if attempt == ATTEMPTS:
             raise
