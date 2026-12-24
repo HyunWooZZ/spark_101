@@ -19,6 +19,9 @@ quests:
       reports.py caches the paid purchases in a temp view and writes the two reports from it.
       It already retries with a new session when the server goes away, and quest restarts the
       server right after the first report. Make the second report come out exact anyway.
+    read:
+      - "1. What a Spark Connect session owns"
+      - "3. Make setup repeatable"
     predict: ["L14-1 Prediction"]
     answer: ["L14-1 Observation"]
     run:
@@ -42,23 +45,6 @@ quests:
         target: 0
         unit: rows
         why: Both reports must be exact.
-    hints:
-      - |
-        Read the error of the failed attempts. Where does a temp view live: in your Python process,
-        or on the server? And a cached DataFrame?
-      - |
-        With Spark Connect, a session's temp views, cached data, and settings are server-side
-        session state. A new session after a restart starts empty. See "Spark Connect overview"
-        in the Spark docs.
-      - |
-        Put everything a session needs (the view, the cache, the settings) in one function, and
-        call it on every new session, including the ones the retry loop creates. Or keep what must
-        survive in a table.
-    review: |
-      A Spark Connect client holds plans, not data. Temp views, cached relations, session
-      settings, and registered UDFs belong to the session on the server, and the session dies
-      with the server (and expires when idle). Code that depends on them must be able to set them
-      up again; a cache is an optimization that must never be needed for correctness.
 
   - id: L14-2
     type: quiz
@@ -66,11 +52,9 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L14-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "2. Caching, precisely"
     answer: ["L14-2 Quiz"]
-    review: |
-      cache() is persist(MEMORY_AND_DISK) for DataFrames: lazy, filled by the first action, kept
-      on executors, and dropped on executor loss (recomputed from lineage) or server loss (gone
-      with the session).
 
   - id: L14-3
     type: story
@@ -80,6 +64,3 @@ quests:
       Under "L14-3 Story" in NOTES.md, tell one Act 4 fix as an interview answer (situation, task,
       action, result), with numbers from record/history.jsonl.
     answer: ["L14-3 Story"]
-    review: |
-      Platform interviews ask about layout and skew decisions: say what the query pattern was, what
-      you measured, and what the layout or setting traded away.

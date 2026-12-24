@@ -25,10 +25,7 @@ const codeDir = "/opt/quest"
 // policy would: the image, the lake's catalog, the event log, the code. The
 // learner's manifest decides the rest: resources, executors, settings.
 func (r *Runner) app(ctx context.Context, l *Level, run *Run, tag string) bool {
-	ns := run.Namespace
-	if ns == "" {
-		ns = TeamNamespace
-	}
+	ns := run.namespace()
 	// A new name per run: a retained run's pods and config maps keep its
 	// name, and the next run's driver would collide with them.
 	level := "quest-" + strings.ToLower(l.ID)
@@ -53,12 +50,7 @@ func (r *Runner) app(ctx context.Context, l *Level, run *Run, tag string) bool {
 		r.printf("\n❌ The API server refused the SparkApplication:\n%s\n", indent(out+err.Error()))
 		return false
 	}
-
-	timeout := run.Timeout.Duration
-	if timeout == 0 {
-		timeout = 5 * time.Minute
-	}
-	return r.waitApp(ctx, ns, name, timeout)
+	return r.waitApp(ctx, ns, name, run.timeLimit())
 }
 
 // appManifest reads the learner's SparkApplication and adds the platform's

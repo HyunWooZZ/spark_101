@@ -28,8 +28,8 @@ print("finance.daily_revenue written")
 
 studio.phase("first_report")
 
-# TODO: The retry gets a new session after the restart. What does the new
-#       session know about "paid"?
+# TODO(L14-1): the retry gets a new session after the restart. What does the new
+#              session know about "paid"?
 for attempt in range(1, 9):
     try:
         spark.sql("""

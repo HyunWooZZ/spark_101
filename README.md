@@ -5,7 +5,7 @@ Learn Apache Spark, Spark Connect, and Spark on Kubernetes by keeping a game stu
 A sequel to [Kafka Quest](https://github.com/HyunWooZZ/kafka_101): the events you kept flowing at **Partition Studio** now sit in Iceberg tables, and every team wants answers from them. You take over the studio's Spark platform. Your PySpark code talks to a Spark Connect server running on Kubernetes, while the game injects real failures: executor pods die mid-shuffle, the Connect server restarts, a whale player owns 40% of the data, a noisy neighbor floods the shared server. A referee compares your output with the exact answers and grades you on correctness and on what Spark actually did: bytes shuffled, spill, plan operators, OOMKilled pods, executor-minutes.
 
 - **Book + today's practice.** Levels follow *Learning Spark* (2nd ed.), then add what changed since: Spark Connect, Spark 4.x, the Kubernetes operator, Iceberg.
-- **You write the code, without AI.** Python starters with `TODO`s, hints that point to concepts and docs, never answers.
+- **You write the code, without AI.** `quest show` is the one brief for the quest you are on; Python starters mark each place to work on with a `TODO` and a question. Hints and answers stay out of the way in `spoilers/`: `quest hint` opens one at a time.
 - **Real cluster.** Spark 4.1 on k3s through the Apache Spark Kubernetes Operator, in GitHub Codespaces.
 
 **Guide site: <https://hyunwoozz.github.io/spark_101/>** (how to start, every level's guide, the level map).

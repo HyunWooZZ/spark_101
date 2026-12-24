@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 8 ("Structured Streaming")
 > 🎯 Quests: L18-1 💀 · L18-2 🧠
-> 📜 SLA and SLOs: `quest show L18-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -31,6 +31,8 @@ The replayed batch was possibly already written. `foreachBatch` with a plain app
 Stateful operators (aggregations, `dropDuplicates`, stream-stream joins, `transformWithState`) keep state in a state store (RocksDB in production) that is checkpointed with the offsets. A **watermark** (`withWatermark("event_time", "1 hour")`) tells Spark how late data may arrive; state older than the watermark is dropped, and events behind it are ignored.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why `availableNow`?** It processes everything available in batches, then stops: incremental batch processing with streaming's exactly-once bookkeeping. Production jobs often run it on a schedule instead of keeping a query up.
 - **Why foreachBatch?** It allows any batch write (MERGE, several tables); with Spark Connect, the function runs on the server in a Python worker.

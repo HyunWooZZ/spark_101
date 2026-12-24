@@ -5,7 +5,8 @@
 # parallel, and the levels of a group one after another on one cluster.
 # Rules:
 #   - a change under levels/<L>/ plays level L;
-#   - documentation (docs/, *.md, mkdocs.yml) plays nothing;
+#   - documentation (docs/, *.md, mkdocs.yml) and the hints and reviews
+#     (spoilers/) play nothing: the static job's tests read them;
 #   - code one Act owns (a file or directory named act<N>...) plays that Act;
 #   - anything else (Go code, the lab, scripts, the Python helper) is shared
 #     and plays every level.
@@ -35,7 +36,7 @@ case "${1:-}" in
     while read -r f; do
       case "$f" in
         levels/*) l="${f#levels/}"; l="${l%%/*}"; [[ -d "levels/$l" ]] && picked["$l"]=1 ;;
-        docs/* | mkdocs.yml | *.md | .github/workflows/docs.yml) ;;
+        docs/* | spoilers/* | mkdocs.yml | *.md | .github/workflows/docs.yml) ;;
         */act[0-9]*) n=$(basename "$f" | sed -nE 's/^act([0-9]+).*/\1/p'); pick_act "$n" ;;
         *) pick_all; break ;;
       esac

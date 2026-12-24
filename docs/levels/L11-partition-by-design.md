@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Data Partitioning") and chapter 9 ("Building Reliable Data Lakes")
 > 🎯 Quests: L11-1 🔵 · L11-2 🧠
-> 📜 SLA and SLOs: `quest show L11-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -39,6 +39,8 @@ Iceberg partitions by **transforms** of columns, which queries never mention (hi
 Every partition multiplies files: `identity(player_id)` would make twenty thousand partitions, each a tiny file (or many). Planning, writing, and maintenance pay per file. Choose the layout for the queries that matter, with a partition count far below the key's distinct values.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not sort by player within each day?** Sorting narrows each file's min/max only when a day has many files; one sorted file per day still spans every player. Sort orders shine within large partitions (L19 compacts with a sort).
 - **Why not both day and bucket?** `PARTITIONED BY (days(event_time), bucket(16, player_id))` serves both kinds of query, at 16 × 30 partitions. At this size, too many files; at production size, often the right answer.

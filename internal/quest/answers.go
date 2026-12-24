@@ -3,6 +3,7 @@ package quest
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"spark101/internal/gen"
@@ -10,13 +11,21 @@ import (
 )
 
 // An answer is a ledger a report's output must match: its key and value
-// columns, and how to compute it from the generated events.
+// columns, the rule in words (`quest show` prints both), and how to compute
+// it from the generated events.
 type answer struct {
 	keys, values []string
+	rule         string
 	// start returns the function that sees every generated day, and the
 	// function that returns the expected table once all days were seen.
 	start func() (func(time.Time, []gen.Event), func() referee.Want)
 }
+
+// The rules several answers share.
+const (
+	paidRule = "Paid purchases only (event_type = 'purchase' with an amount), each event_id once."
+	xpRule   = "XP: 1 per login, 10 per finished match (match_end), 5 per paid purchase (event_type = 'purchase' with an amount). Each event_id counts once."
+)
 
 var answers = map[string]answer{
 	// Rows of bronze.events per event type, duplicates included: what is in
@@ -24,6 +33,7 @@ var answers = map[string]answer{
 	"event_counts": {
 		keys:   []string{"event_type"},
 		values: []string{"events"},
+		rule:   "One row per event type: its rows in bronze.events, repeated deliveries included.",
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			counts := map[string]int64{}
 			add := func(_ time.Time, events []gen.Event) {
@@ -44,6 +54,7 @@ var answers = map[string]answer{
 	"daily_revenue": {
 		keys:   []string{"day"},
 		values: []string{"revenue_cents", "purchases"},
+		rule:   "One row per UTC day. " + paidRule + " Refunds do not reduce revenue.",
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			rev := gen.NewDailyRevenue()
 			return rev.Add, func() referee.Want {
@@ -59,6 +70,7 @@ var answers = map[string]answer{
 	"country_revenue": {
 		keys:   []string{"country"},
 		values: []string{"revenue_cents", "purchases"},
+		rule:   "One row per country. " + paidRule,
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			if !gen.Paid(e) {
 				return "", nil, false
@@ -70,6 +82,7 @@ var answers = map[string]answer{
 	"player_stats": {
 		keys:   []string{"player_id"},
 		values: []string{"purchases", "spent_cents", "matches"},
+		rule:   "One row per player with any of these: paid purchases (event_type = 'purchase' with an amount), the cents spent on them, and finished matches (match_end). Each event_id counts once.",
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			switch {
 			case gen.Paid(e):
@@ -84,6 +97,7 @@ var answers = map[string]answer{
 	"season_xp": {
 		keys:   []string{"player_id"},
 		values: []string{"xp"},
+		rule:   "One row per player who ever earned XP. " + xpRule + " At the end of each UTC day a score keeps 90% of itself (integer division, xp * 9 div 10), then gains that day's XP.",
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			s := gen.NewSeasonXP()
 			return s.Add, func() referee.Want {
@@ -100,6 +114,7 @@ var answers = map[string]answer{
 	"player_activity": {
 		keys:   []string{"player_id"},
 		values: []string{"active_days", "events"},
+		rule:   "One row per player: the UTC days with any event, and the events. Each event_id counts once.",
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			once := gen.NewOnce()
 			days := map[string]map[string]bool{}
@@ -130,6 +145,7 @@ var answers = map[string]answer{
 	"recent_revenue": {
 		keys:   []string{"day"},
 		values: []string{"revenue_cents", "purchases"},
+		rule:   "One row per UTC day of the last 7 days of data (2026-09-24 to 2026-09-30). " + paidRule,
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			rev := gen.NewDailyRevenue()
 			return rev.Add, func() referee.Want {
@@ -146,6 +162,7 @@ var answers = map[string]answer{
 	"total_xp": {
 		keys:   []string{"player_id"},
 		values: []string{"xp"},
+		rule:   "One row per player with any XP, without decay. " + xpRule,
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			xp := gen.XP(e)
 			return e.PlayerID, []int64{xp}, xp > 0
@@ -155,6 +172,7 @@ var answers = map[string]answer{
 	"tier_revenue": {
 		keys:   []string{"tier"},
 		values: []string{"revenue_cents", "purchases"},
+		rule:   "One row per player tier (bronze.players). " + paidRule,
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			if !gen.Paid(e) {
 				return "", nil, false
@@ -166,6 +184,7 @@ var answers = map[string]answer{
 	"country_daily": {
 		keys:   []string{"day", "country"},
 		values: []string{"revenue_cents", "purchases"},
+		rule:   "One row per UTC day and country. " + paidRule,
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			if !gen.Paid(e) {
 				return "", nil, false
@@ -178,6 +197,7 @@ var answers = map[string]answer{
 	"big_spender_days": {
 		keys:   []string{"day"},
 		values: []string{"events"},
+		rule:   "One row per UTC day: the events of big spenders, players whose paid revenue over the season is at least " + thousands(BigSpenderCents) + " cents. " + paidRule,
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			once := gen.NewOnce()
 			spent := map[string]int64{}
@@ -220,6 +240,7 @@ var answers = map[string]answer{
 	"longest_breaks": {
 		keys:   []string{"player_id"},
 		values: []string{"longest_break_s"},
+		rule:   "One row per player with two events on some UTC day: the longest time between two consecutive events on the same UTC day, in whole seconds, rounded down. Each event_id counts once.",
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			once := gen.NewOnce()
 			longest := map[string]int64{}
@@ -258,6 +279,7 @@ var answers = map[string]answer{
 	"silver_events": {
 		keys:   []string{"event_id"},
 		values: []string{},
+		rule:   "Every event of bronze.events once: one row per event_id.",
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			return e.EventID, []int64{}, true
 		}, 0),
@@ -267,6 +289,7 @@ var answers = map[string]answer{
 	"flagged_activity": {
 		keys:   []string{"player_id"},
 		values: []string{"events", "spent_cents"},
+		rule:   "One row per flagged player (" + strings.Join(FlaggedPlayers, ", ") + "): their events, and the cents of their paid purchases (event_type = 'purchase' with an amount), 0 if none. Each event_id counts once.",
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			if !slices.Contains(FlaggedPlayers, e.PlayerID) {
 				return "", nil, false
@@ -283,6 +306,7 @@ var answers = map[string]answer{
 	"regular_days": {
 		keys:   []string{"day"},
 		values: []string{"events"},
+		rule:   "One row per UTC day: the events of regulars, players with at least " + thousands(RegularEvents) + " events over the season. Each event_id counts once.",
 		start: func() (func(time.Time, []gen.Event), func() referee.Want) {
 			once := gen.NewOnce()
 			total := map[string]int64{}
@@ -319,6 +343,7 @@ var answers = map[string]answer{
 	"paid_events": {
 		keys:   []string{"event_id"},
 		values: []string{"amount_cents"},
+		rule:   "One row per paid purchase (event_type = 'purchase' with an amount), each event_id once. The table also has day, the event's UTC day.",
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			if !gen.Paid(e) {
 				return "", nil, false
@@ -331,6 +356,7 @@ var answers = map[string]answer{
 	"item_revenue": {
 		keys:   []string{"item_id"},
 		values: []string{"revenue_micros", "purchases"},
+		rule:   "One row per store item: an item_id that is not a plain number (bundles have numeric ids). " + paidRule + " revenue_micros is in millionths of a dollar (cents × 10,000).",
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
 			if !gen.Paid(e) {
 				return "", nil, false

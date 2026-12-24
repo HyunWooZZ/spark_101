@@ -1,6 +1,6 @@
 """L13-1: events per day by regulars, with the whale on the join side.
 
-The SLA (`quest show L13-1`) has the rules. Run it with `quest check L13-1`.
+`quest show L13-1` has the rules. Run it with `quest check L13-1`.
 """
 
 from pyspark.sql import functions as F
@@ -19,8 +19,8 @@ events.groupBy("player_id").agg(F.count("*").alias("season_events")).writeTo(
     "liveops.player_totals"
 ).createOrReplace()
 
-# TODO: One task joins the whale's rows while the others wait. What does AQE
-#       need to see before it splits a partition?
+# TODO(L13-1): one task joins the whale's rows while the others wait. What does
+#              AQE need to see before it splits a partition?
 regulars = spark.table("liveops.player_totals").filter(F.col("season_events") >= 30)
 days = (
     events.join(regulars, "player_id")

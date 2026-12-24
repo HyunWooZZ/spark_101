@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapters 2-3, and "Caching and Persistence of Data" in chapter 7
 > 🎯 Quests: L2-1 🔵 · L2-2 🧠
-> 📜 SLA and SLOs: `quest show L2-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -35,6 +35,8 @@ The client builds unresolved plans and does not know the table's columns. A miss
 `input_records` adds up the rows each task read from its input. Reading `bronze.events` (about 612,000 rows) three times is 1.8 million; reading cached partitions counts cached batches of thousands of rows, so a cached read barely adds anything.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not compute both tables in one query?** You could union them into one wide result, but the two tables have different keys and consumers. Caching is the general tool: one expensive input, several cheap outputs.
 - **`cache()` or `persist(StorageLevel...)`?** For DataFrames, `cache()` is `persist(MEMORY_AND_DISK)` (deserialized). Other levels trade memory for CPU; L14 measures them.

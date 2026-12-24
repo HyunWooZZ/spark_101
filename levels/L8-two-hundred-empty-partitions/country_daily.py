@@ -1,6 +1,6 @@
 """L8-1: finance's revenue per day and country, without hand-tuned partitions.
 
-The SLA (`quest show L8-1`) has the rules. Run it with `quest check L8-1`.
+`quest show L8-1` has the rules. Run it with `quest check L8-1`.
 """
 
 from pyspark.sql import functions as F
@@ -9,8 +9,9 @@ import studio
 
 spark = studio.session()
 
-# TODO: Tuned for launch week, when a day held fifty times today's events.
-#       How many tasks does this job run now, and how many files does it write?
+# TODO(L8-1): tuned for launch week, when a day held fifty times today's events.
+#             How many tasks does this job run now, and how many files does it
+#             write?
 spark.conf.set("spark.sql.adaptive.enabled", "false")
 spark.conf.set("spark.sql.shuffle.partitions", "400")
 

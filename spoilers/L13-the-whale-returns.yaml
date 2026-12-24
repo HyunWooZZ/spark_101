@@ -1,0 +1,31 @@
+# Spoilers for L13: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L13-1:
+  hints:
+    - |
+      In L10 the skew was in a window, which AQE cannot split. This time it is a sort-merge
+      join. Read "Optimizing Skew Join" in the SQL performance tuning guide: when does AQE call
+      a partition skewed?
+    - |
+      A partition is skewed when it is larger than skewedPartitionFactor times the median AND
+      larger than skewedPartitionThresholdInBytes (256 MB by default). This data is small:
+      the threshold is never reached.
+    - |
+      Lower spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes for this session to a
+      few times the 128 KB partition size, then look for "skew" on the SortMergeJoin in the
+      final plan. Salting the join key is the manual alternative.
+  review: |
+    AQE's skew join splits a skewed partition of one side into pieces of about the advisory
+    size and replicates the matching partition of the other side to each piece. It applies to
+    sort-merge and shuffled hash joins whose sides are shuffles, when a partition passes both
+    the factor and the size threshold; the defaults are tuned for production sizes. Salting
+    does the same by hand: add a random salt to the skewed side's key and explode the other
+    side over all salts.
+
+L13-2:
+  review: |
+    Broadcast avoids shuffling the large side; shuffled hash join avoids sorting; sort-merge
+    join scales to any size; storage-partitioned joins avoid the shuffle when both tables share
+    a compatible layout.

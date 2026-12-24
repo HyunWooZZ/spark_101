@@ -20,9 +20,12 @@ quests:
     goal: |
       Your program runs on this machine, but Spark runs in Kubernetes. Finish
       hello.py so it counts the rows of bronze.events per event_type into
-      scratch.event_counts (event_type, events). Before you run it, predict
-      where the counting happens; while it runs, watch the pods with
+      scratch.event_counts. Before you run it, predict where the counting
+      happens; while it runs, watch the pods with
       `kubectl -n spark get pods -w`.
+    read:
+      - "1. Your program is a client, not Spark"
+      - "2. Transformations are lazy; actions run jobs"
     predict: ["L1-1 Prediction"]
     answer: ["L1-1 Observation"]
     run:
@@ -47,28 +50,17 @@ quests:
         target: 1
         unit: jobs
         why: The counting ran as Spark jobs on the server, under this run's tag (get your session from studio.session()).
-    hints:
-      - |
-        A DataFrame is a plan, not data. spark.table("bronze.events") reads nothing yet;
-        groupBy(...).count() adds to the plan; writing the result is what makes Spark run it.
-      - |
-        DataFrameWriterV2 writes Iceberg tables: df.writeTo("scratch.event_counts").createOrReplace().
-        See "Writing to Tables" in the PySpark API reference (DataFrame.writeTo).
-      - |
-        Read the table, group by the event type column, count, rename the count column to the name
-        the SLA uses, write it with writeTo(...).createOrReplace().
-    review: |
-      Your program built a plan of unresolved relations and sent it over gRPC. The server, the driver
-      pod, analyzed it, optimized it, and ran it on the executor pods; only "it worked" came back.
-      With Spark Connect, the client never holds the data unless it asks for it (collect, toPandas).
 
   - id: L1-2
     type: mission
     title: Finance's daily revenue
     points: 30
     goal: |
-      Finish daily_revenue.py so it writes finance.daily_revenue (day, revenue_cents, purchases)
-      as the SLA describes. bronze.events is raw: read the SLA's rules carefully.
+      daily_revenue.py writes finance.daily_revenue, and finance says the numbers are "a bit high,
+      and the purchase counts are off". bronze.events is raw: compare the script with the table's
+      rules below, one by one, and fix it.
+    read:
+      - "3. Raw data needs rules"
     predict: ["L1-2 Prediction"]
     run:
       program: daily_revenue.py
@@ -81,20 +73,6 @@ quests:
         target: 0
         unit: rows
         why: Finance closes the books from this table. One wrong day is a wrong month.
-    hints:
-      - |
-        Three rules hide in the SLA: which event type counts, which of those count (look at
-        amount_cents), and how many times an event may count. Each is one transformation.
-      - |
-        DataFrame.dropDuplicates(subset), Column.isNotNull(), and functions.to_date() in the PySpark
-        API reference. Which comes first: the filter or the deduplication? Does it matter here?
-      - |
-        filter (type, amount) -> drop duplicate event ids -> group by the event's UTC date ->
-        sum the amount and count the rows -> write with writeTo(...).createOrReplace().
-    review: |
-      Upstream pipelines deliver at least once, so analytics deduplicates by a stable ID before it
-      counts. count("*") counts rows, count(col) counts non-null values, and sum ignores nulls: the
-      failed payments change purchases but not revenue, which is why both columns are graded.
 
   - id: L1-3
     type: quiz
@@ -102,9 +80,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L1-3 Quiz" in NOTES.md in your own words.
+    read:
+      - "1. Your program is a client, not Spark"
+      - "2. Transformations are lazy; actions run jobs"
     answer: ["L1-3 Quiz"]
-    review: |
-      The driver (here, the Spark Connect server's pod) plans and schedules; executors run tasks on
-      partitions; the client only builds plans and receives results. Transformations are lazy and
-      actions run jobs. collect() brings every row through the driver to the client, which is why a
-      report writes a table instead.

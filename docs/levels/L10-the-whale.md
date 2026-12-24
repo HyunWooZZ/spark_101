@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Optimizing and Tuning") and chapter 12 ("Adaptive Query Execution": skew join)
 > 🎯 Quests: L10-1 💀 · L10-2 🧠 · L10-3 🎤
-> 📜 SLA and SLOs: `quest show L10-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -34,6 +34,8 @@ In the Spark UI: Stages tab, a stage's summary metrics, max vs median of "Shuffl
 - **Salting** when no such key exists: add a random part (`salt = hash(x) % n`) to the key, compute per salted key, then combine the partial results per real key. It works for combinable logic (sums, maxes of partial maxes), not for a window whose rows must be in order together.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not lower the skew-join thresholds?** They apply to joins; a window is not a join, and its plan has no join to split.
 - **Why not more shuffle partitions?** All of one key's rows hash to one partition, however many there are.

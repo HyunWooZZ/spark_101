@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 12 ("Adaptive Query Execution")
 > 🎯 Quests: L8-1 🔵 · L8-2 🧠
-> 📜 SLA and SLOs: `quest show L8-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -32,6 +32,8 @@ The target size is `spark.sql.adaptive.advisoryPartitionSizeInBytes` (64 MB by d
 An Iceberg write without a requested distribution writes one file per task (per table partition) that received rows. Fewer, fuller reduce partitions mean fewer, larger files. The referee counts the data files in your table's snapshot as `output_files`.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not `coalesce(1)`?** One file, but the whole reduce side then runs in one task on every day, however big. AQE sizes it to the data.
 - **Why not a smaller count, say 2?** It passes here, and is wrong again the next time the data grows tenfold. That is the trap the old setting fell into.

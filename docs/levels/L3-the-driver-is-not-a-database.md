@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 1 ("Spark Application Concepts") and chapter 3
 > 🎯 Quests: L3-1 🔵 · L3-2 💀 · L3-3 🧠
-> 📜 SLA and SLOs: `quest show L3-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -40,11 +40,9 @@ The simplest recovery is to run the whole job again. That is only safe when runn
 - `writeTo(t).append()` adds rows: a second run doubles them.
 - `writeTo(t).createOrReplace()` and `overwritePartitions()` replace atomically in one Iceberg commit: a second run replaces the first.
 
-## The boss fight (L3-2)
-
-`revenue_job.py` writes the table, then calls `studio.phase("written")`. quest SIGKILLs the server's driver pod at that moment and lets the program continue. The operator brings the server back in about a minute (a new driver pod, `connect-1-driver`). Your program must notice, wait, start over with a new session, and leave the table exact.
-
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not checkpoint progress and resume?** For a job of minutes, a whole retry is simpler and correct. Long jobs split into idempotent steps (one table each) and retry only the failed step.
 - **Why does the client not retry everything?** It cannot know whether a failed request had side effects. Retrying the job is the application's decision, because only the application knows its writes are idempotent.

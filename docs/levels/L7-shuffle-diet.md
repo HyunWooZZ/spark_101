@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Optimizing and Tuning Spark Applications")
 > 🎯 Quests: L7-1 🔵 · L7-2 🧠 · L7-3 🎤
-> 📜 SLA and SLOs: `quest show L7-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -30,6 +30,8 @@ Every row an Exchange receives is serialized, written to local disk, and fetched
 `bronze.players` is small (20,000 rows), so Spark broadcasts it: every executor gets a copy and the large side does not move for the join. Aggregating per player first makes the large side small too, and the join then touches 20,000 rows instead of 600,000.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not raise `spark.sql.shuffle.partitions`?** It changes how many reducers there are, not how many bytes move. Act 3 lets AQE coalesce partitions to the data.
 - **Why does the broadcast happen without a hint?** Tables under `spark.sql.autoBroadcastJoinThreshold` (10 MB by default) are broadcast; AQE also switches joins to broadcast at runtime (L9).

@@ -12,7 +12,7 @@ Same five as Kafka Quest, adapted to batch and interactive compute:
 2. **Graded by a ledger.** The generator that writes the studio's raw data also records the exact answers (revenue per day, ranking per season, sessions per player). The referee compares the learner's output tables with that ledger. Nobody grades by eye.
 3. **Performance is graded by counts, not by the clock.** Wall-clock time in a Codespace or a CI runner varies by tens of percent, so a time SLO would let wrong code pass and right code fail. Performance SLOs use numbers Spark reports deterministically: bytes shuffled and scanned, spill, files written, stages retried, the ratio of the slowest task to the median, operators in the physical plan, executor-minutes. Time budgets exist only as loose upper bounds.
 4. **Failures are injected, not described.** Data failures (a whale player with 40% of the rows, small files, late events, a schema change) come from the generator's dials. Infrastructure failures (executor pods killed, the Spark Connect server killed, the client's connection cut, memory limits lowered, a noisy neighbor session) come from `quest`.
-5. **Learners write the code, without AI.** Starter code with `TODO`s that ask questions, a hint ladder, reference solutions on a separate branch.
+5. **Learners write the code, without AI.** Starter code with `TODO`s that ask questions, a hint ladder, reference solutions on a separate branch. Hints and reviews live in `spoilers/`, never in the level's own folder (below, "One brief per quest").
 6. **One runtime: Kubernetes.** Spark runs on k3s exactly as it runs in production: a driver pod, executor pods, an operator, resource limits that the kubelet enforces. Learners meet Kubernetes from L1, and own the Kubernetes resources from Act 5.
 
 ## 2. Architecture
@@ -95,6 +95,21 @@ Teams in the story, each with an SLA:
 
 The 🎤 story quest is new in this course. `record/history.jsonl` already holds the before and after numbers of every check, so learners practice the most common platform interview question ("tell me about a performance problem you fixed") with real data.
 
+### One brief per quest
+
+Learner feedback on Kafka Quest (2026-12): a quest's facts were spread over the guide, `quest show`, `level.yaml`, and the `TODO`s, and `level.yaml` showed the hints and the answers to anyone who opened it. So each place has one job:
+
+| Place | Its one job |
+|---|---|
+| `quest show` | The brief, on one screen, in working order: goal, data, output tables with their rules, failures, sections to read, prediction, SLOs, files with their `TODO` lines. Without an ID it shows the quest the learner is on |
+| Guide | Ideas, and commands to explore with. No quest instructions |
+| `TODO(L7-1)` | A place in the code and one question. `TODO(L19-1b)` belongs to step b |
+| `NOTES.md` | Predictions, observations, quiz answers |
+| `level.yaml` | What quest plays and grades. Nothing in it is a spoiler |
+| `spoilers/<level>.yaml` | Hints and reviews, keyed by quest. Plain text, so they can be reviewed; hidden from the Codespace's explorer and search, so nobody meets them by accident |
+
+The brief is generated: the data, the failures, and the time limit from `run:`, each table's columns and rule from the referee's own answer (`internal/quest/answers.go`), the `TODO` lines from the files. So it cannot drift from what `quest check` plays. `level.yaml` adds `read:` (guide headings) and, on missions whose parts have SLOs of their own, `steps:`. A failed check names the missed SLOs, or the step to do next; boss fights have no steps, since finding the cause is the exercise. `go test` keeps steps, `TODO`s, headings, and spoilers in agreement (`internal/quest/brief_test.go`).
+
 ### How quests are graded
 
 | Quest kind | Learner provides | quest does | Referee measures |
@@ -176,7 +191,7 @@ Kafka Quest's level CI showed where the time goes (run of 2026-12-13, six levels
 | One cluster per job, many levels per job | Levels are grouped into a few jobs (by Act, balanced by measured time) instead of one job each. Spark Connect makes this cheap: a variant is a new session on the running server, not a new cluster. quest restarts the server only for quests that measure memory or caching |
 | Variants share the data | loggen's output is a pure function of its seed and version. It is generated once per job (and cached by `actions/cache` keyed on the generator's version) and every variant reads the same bronze tables, writing to its own output namespace |
 | Stop at the first broken SLO in CI | A wrong variant only has to fail; quest's `--fail-fast` (CI only) ends the run when the referee can already tell, instead of finishing the whole scenario |
-| Play only what a change can affect | Kafka Quest's `scripts/ci-plan.sh` rules: a level's files play that level, an Act's code plays that Act, shared code plays everything; a merge whose tree already passed plays nothing |
+| Play only what a change can affect | Kafka Quest's `scripts/ci-plan.sh` rules: a level's files play that level, an Act's code plays that Act, shared code plays everything, documentation and `spoilers/` play nothing; a merge whose tree already passed plays nothing |
 | Overlap independent work | `make up` builds and loads the Spark image in the background while the operator and the lake start |
 | Measure every run | `make up` writes the time of each phase to the job summary, and so will each level's variants, so optimizations follow numbers |
 | Small pieces | Operator requests trimmed from 1 CPU / 2 GiB to 200m / 512 MiB; executors start with 500m CPU requests so three Spark pods fit beside the lake on a 4-core runner |

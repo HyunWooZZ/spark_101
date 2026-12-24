@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Optimizing and Tuning") and chapter 9 ("Building Reliable Data Lakes")
 > 🎯 Quests: L12-1 🔵 · L12-2 🧠
-> 📜 SLA and SLOs: `quest show L12-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -32,6 +32,8 @@ Iceberg tells Spark how to distribute rows to the writing tasks, through the tab
 The shuffle a `hash` write adds is usually far cheaper than the reads that small files cost every reader afterwards.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not `coalesce(8)`?** Fewer tasks, still each in every day: 240 files.
 - **Why not compact later?** Compaction (`rewrite_data_files`, L19) repairs small files, and costs a rewrite of the data. Most lakes need both: distribution for batch writes, compaction for streaming writes that commit often.

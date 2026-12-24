@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapters 1-3
 > 🎯 Quests: L1-1 🟢 · L1-2 🔵 · L1-3 🧠
-> 📜 SLA and SLOs: `quest show L1-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -46,7 +46,7 @@ The referee knows the exact answer for every day, because quest generated the ev
 
 ### 3. Raw data needs rules
 
-Finance's SLA hides three rules. Each one is a transformation:
+Finance's table has three rules. Each one is a transformation:
 
 - only purchases count (`event_type`),
 - a purchase whose payment failed earned nothing (`amount_cents` is null),
@@ -55,6 +55,8 @@ Finance's SLA hides three rules. Each one is a transformation:
 Note what nulls do: `sum` ignores them, `count("*")` counts rows, `count(column)` counts non-null values. A report can have the right revenue and the wrong purchase count.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why a table, not printed output?** Finance reads the table. Printing means `collect()`: every row travels from the executors through the driver over gRPC to your laptop. Writing keeps the data in the cluster, and the referee grades what finance would read.
 - **Why Spark Connect instead of `spark-submit`?** The client/server split is how notebooks, IDEs, and services use Spark today, and it is how one server serves many teams (L16). You will still submit a classic application by hand in L15, to see what the operator automates.
@@ -65,12 +67,6 @@ Note what nulls do: `sum` ignores them, `count("*")` counts rows, `count(column)
 - **Spark Connect** (3.4, mature in 4.x): the book's programs *are* the driver. Here the driver is a server in Kubernetes and your program is a thin client (`pyspark-client`, no JVM). Some classic APIs (`SparkContext`, RDDs) are not on the thin client.
 - **ANSI SQL mode is on by default** (4.0): invalid casts and overflows fail instead of silently becoming null.
 - **Spark on Kubernetes with an operator**: the book runs Spark locally or on a standalone cluster. Here the Apache Spark Kubernetes Operator runs the Connect server as a `SparkApplication` (`kubectl -n spark get sparkapp`).
-
-## Quests
-
-- **L1-1 🟢 Hello, Spark Connect.** Finish `hello.py`. Predict first where the counting happens; watch `kubectl -n spark get pods -w` while it runs.
-- **L1-2 🔵 Finance's daily revenue.** Fix `daily_revenue.py` against the SLA.
-- **L1-3 🧠 Where did it run?** Answer in `NOTES.md`.
 
 ## Official docs
 

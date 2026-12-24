@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 1 ("Cluster managers") and chapter 7 ("Spark Configurations", memory)
 > 🎯 Quests: L15-1 🟢 · L15-2 🔵 · L15-3 🧠
-> 📜 SLA and SLOs: `quest show L15-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -43,6 +43,8 @@ The overhead covers everything outside the heap: thread stacks, metaspace, direc
 Inside the heap, Spark's **unified memory** ((heap - 300 MiB) × `spark.memory.fraction` 0.6) is shared by execution (shuffles, joins, sorts, aggregations) and storage (cache); execution can evict storage, and **spills** to local disk when it runs out, which is slow but survivable.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why one application per team?** Isolation: a team's driver failure, memory, and quota are its own. The cost is a driver per job and a startup time per run; the shared Connect server is the opposite trade.
 - **Cluster managers compared**: Standalone (simple, static), YARN (Hadoop's queues and external shuffle service), Kubernetes (containers, namespaces, quotas, and the same platform as everything else).

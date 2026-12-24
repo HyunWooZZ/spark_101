@@ -30,6 +30,7 @@
     "vscode": {
       "extensions": ["golang.go", "ms-python.python"],
       "settings": {
+        "files.exclude": { "spoilers": true },
         "chat.disableAIFeatures": true,
         "github.copilot.enable": { "*": false }
       }

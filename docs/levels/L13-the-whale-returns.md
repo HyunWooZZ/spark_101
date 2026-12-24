@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Spark Joins") and chapter 12 ("Adaptive Query Execution": skew join)
 > 🎯 Quests: L13-1 💀 · L13-2 🧠
-> 📜 SLA and SLOs: `quest show L13-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -33,6 +33,8 @@ AQE then splits it into pieces of about the advisory size and **replicates** the
 Where AQE cannot help (a shape it does not recognize, an old Spark), salt: add `salt = rand() * n` to the skewed side, explode the other side over all n salts, and join on (key, salt). The whale's rows spread over n partitions; the small side is copied n times.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not a broadcast hint?** It breaks the platform rule, and the referee counts broadcast joins here.
 - **Why not more shuffle partitions?** All of the whale's rows hash to one partition, however many there are.

@@ -20,6 +20,8 @@ quests:
     goal: |
       total_xp.py computes XP with a Python UDF: every row leaves the JVM for a Python worker
       and comes back. Compute the same table with built-in functions only.
+    read:
+      - "1. A Python UDF is a boundary"
     predict: ["L6-1 Prediction"]
     run:
       program: total_xp.py
@@ -45,20 +47,6 @@ quests:
         why: |
           A Python UDF is a black box to Catalyst and a round trip per batch of rows to a Python
           worker on every executor. Built-in functions run in generated JVM code.
-    hints:
-      - |
-        The UDF is a chain of if/elif on two columns. Which built-in function expresses a chain
-        of conditions as a column?
-      - |
-        functions.when(...).when(...).otherwise(...) in the PySpark API reference.
-      - |
-        Replace the UDF call with a when chain that gives the same number for each event type,
-        and check the plan: BatchEvalPython must be gone.
-    review: |
-      Catalyst can optimize, push down, and code-generate built-in expressions, but a Python UDF
-      is opaque: Spark serializes rows to a Python worker and back (BatchEvalPython). Arrow-
-      optimized and pandas UDFs move data in columnar batches and are much faster, but are still
-      a boundary. Use them for logic SQL cannot express, not for if/else.
 
   - id: L6-2
     type: mission
@@ -67,6 +55,8 @@ quests:
     goal: |
       recent_revenue.py reads the whole season to report one week. bronze.events is partitioned
       by day of event_time: make Spark read only the week's files.
+    read:
+      - "2. Predicate pushdown and file pruning"
     predict: ["L6-2 Prediction"]
     run:
       program: recent_revenue.py
@@ -86,22 +76,6 @@ quests:
         why: |
           The week holds about 143,000 rows of the season's 612,000. A filter Spark can hand to
           Iceberg prunes whole days of files before any row is read.
-    hints:
-      - |
-        Look at the BatchScan line of the plan: its "filters=" part is what Iceberg received.
-        Is the date filter there?
-      - |
-        Iceberg prunes files with filters on the column itself (event_time) compared to
-        constants. A function applied to the column first (date_format) hides it. See "Filter
-        pushdown" in the Iceberg Spark docs.
-      - |
-        Filter on event_time against timestamp literals for the week's start and end (UTC), and
-        check that filters= on the BatchScan line now mentions event_time.
-    review: |
-      Predicate pushdown hands filters to the data source, which uses partition values and
-      file statistics (min/max per column) to skip files entirely. It works for comparisons of
-      the column with constants; wrapping the column in a function the source cannot invert
-      leaves the filter in Spark, after every row was read.
 
   - id: L6-3
     type: mission
@@ -109,9 +83,9 @@ quests:
     points: 30
     goal: |
       item_revenue.py ran every night on Spark 3. On the lab's Spark 4 it fails. Make it write
-      finance.item_revenue (item_id, revenue_micros, purchases): paid revenue per catalog item
-      under L1's rules, in millionths of a dollar (cents × 10,000), for items whose id is not a
-      plain number (store items; bundles have numeric ids). Do not turn Spark 4's checks off.
+      finance.item_revenue again, without turning Spark 4's checks off.
+    read:
+      - "3. ANSI mode: Spark 4 refuses silent wrong answers (L6-3)"
     predict: ["L6-3 Prediction"]
     answer: ["L6-3 Observation"]
     run:
@@ -125,23 +99,6 @@ quests:
         target: 0
         unit: rows
         why: Finance prices the catalog from this table.
-    hints:
-      - |
-        Read the error class in the failure: Spark 4 enables ANSI SQL mode by default. What did
-        the same expression return on Spark 3, and did anyone notice?
-      - |
-        Under ANSI mode, an invalid cast and an overflowing one raise errors instead of returning
-        NULL or a wrapped number. The try_* functions (try_cast, try_add, try_sum, ...) return
-        NULL instead, where NULL is what you mean.
-      - |
-        Use try_cast (F.expr("try_cast(item_id AS INT)")) where a non-number is expected, and keep
-        the micros as BIGINT: they do not fit in an INT.
-    review: |
-      Spark 4.0 turned spark.sql.ansi.enabled on by default. Casts of invalid strings, integer
-      overflow, division by zero, and out-of-range array access now fail the query instead of
-      producing NULL or a silently wrong number. Migrations fix the code: try_* functions where
-      NULL is the intended result, wider types where values grow. Turning ANSI off brings the
-      silent wrong answers back.
 
   - id: L6-4
     type: quiz
@@ -149,8 +106,8 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L6-4 Quiz" in NOTES.md in your own words.
+    read:
+      - "1. A Python UDF is a boundary"
+      - "2. Predicate pushdown and file pruning"
+      - "3. ANSI mode: Spark 4 refuses silent wrong answers (L6-3)"
     answer: ["L6-4 Quiz"]
-    review: |
-      Catalyst rewrites plans it understands: it pushes filters toward the source, prunes
-      columns, folds constants, and generates code for whole stages. Anything opaque (a Python
-      UDF, a function hiding a column from the source) stops those rewrites at its boundary.

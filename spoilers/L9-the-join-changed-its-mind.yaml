@@ -1,0 +1,30 @@
+# Spoilers for L9: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L9-1:
+  hints:
+    - |
+      Why did the planner choose a sort-merge join? Look at the plan before the run
+      (explain("cost") shows the size Spark estimated for each side) and after it (the Spark UI's
+      SQL tab shows the final plan with real sizes).
+    - |
+      Before the run, Spark only knows that the big spenders come from an aggregation over
+      600,000 rows; it cannot know a filter on the sum keeps a few hundred. Which part of
+      Spark decides joins after the shuffle has measured the real size?
+    - |
+      The job turns adaptive execution off. With it on, Spark replans the join once the big
+      spenders' stage has run and measured a few kilobytes.
+  review: |
+    The static planner picks a broadcast join only when its estimate of one side is below
+    spark.sql.autoBroadcastJoinThreshold, and estimates after aggregations and filters are
+    guesses. AQE replans at runtime: once the small side's query stage has run, it converts a
+    sort-merge join to a broadcast hash join and reads the other side's shuffle locally (no
+    second shuffle). A broadcast() hint also works, but it is a promise you must keep when the
+    data grows.
+
+L9-2:
+  review: |
+    Runtime join switching and dynamic partition pruning both use facts known only during
+    execution: the size of a finished stage, and the keys that survived a filter on the other
+    side of a join.

@@ -5,7 +5,7 @@ Learn Apache Spark, Spark Connect, and Spark on Kubernetes by keeping a game stu
 A sequel to [Kafka Quest](https://hyunwoozz.github.io/kafka_101/): the events you kept flowing at **Partition Studio** now sit in Iceberg tables, and every team wants answers from them. You take over the studio's Spark platform. Your PySpark code talks to a Spark Connect server on Kubernetes while the game injects real failures: executor pods die mid-job, the Connect server restarts, a whale player owns 30% of the events, another team's exploration floods the shared server. A referee compares your tables with the exact answers and grades you against explicit [SLAs and SLOs](slo.md), measured from what Spark actually did: tasks, shuffles, join strategies, skew, files, executors.
 
 - **The book, then today's practice.** Levels follow *Learning Spark* (2nd ed.), and each one adds what changed since: Spark Connect, Spark 4 (ANSI mode), the Apache Spark Kubernetes Operator, Iceberg.
-- **You write the code, without AI.** Python starters (and Kubernetes manifests in Act 5) with `TODO`s that ask questions, and hints that point to concepts and official docs, never to answers.
+- **You write the code, without AI.** Python starters (and Kubernetes manifests in Act 5) with `TODO`s that ask questions, and hints that open one at a time, from concepts and official docs to a sketch of the solution.
 - **Real failures on a real cluster.** Spark 4.1 runs on k3s. Boss fights kill the Connect server and the executors while your code runs.
 
 ## Start
@@ -18,10 +18,13 @@ A sequel to [Kafka Quest](https://hyunwoozz.github.io/kafka_101/): the events yo
 quest doctor          # is the lab healthy?
 quest pledge          # optional: declare a no-AI run
 quest status          # levels and progress
-quest show L1-1       # goal, SLA, SLOs
+quest show            # the quest you are on: start here, come back here
 ```
 
-Then read the level's guide here, write your prediction in the level's `NOTES.md`, do the work, and run `quest check <quest>`.
+`quest show` is the brief for one quest, in the order you work: the data and the tables with their rules, which section of this guide to read, the prediction to write, the SLOs, and the file and line of every `TODO`. Then run `quest check <quest>`; if it does not pass, it says what to look at next.
+
+!!! warning "Spoilers"
+    The hints and the reviews (the answers) are plain text in the repository's `spoilers/` folder, which the Codespace's file explorer and search hide. Let `quest hint` open them one at a time.
 
 !!! tip "Save your Codespaces hours"
     The free tier gives about 30 hours a month on a 4-core machine. Read the guides here, outside the Codespace, and stop it when you are not running quests.
@@ -31,7 +34,7 @@ Then read the level's guide here, write your prediction in the level's `NOTES.md
 | Command | What it does |
 |---|---|
 | `quest status` | Levels, quests, score |
-| `quest show <id>` | Quest goal, SLA, and SLOs |
+| `quest show [id]` | Everything to work on a quest, by default the one you are on (`--full` adds the SLA and why each SLO) |
 | `quest check <id>` | Run your program, inject failures, and grade |
 | `quest hint <id>` | Reveal the next hint (−5 points when you pass) |
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |

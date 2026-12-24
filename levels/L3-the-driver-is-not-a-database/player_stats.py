@@ -1,6 +1,6 @@
 """L3-1: live ops' player stats, computed in the cluster.
 
-The SLA (`quest show L3-1`) has the rules. Run it with `quest check L3-1`.
+`quest show L3-1` has the rules. Run it with `quest check L3-1`.
 """
 
 from pyspark.sql import functions as F
@@ -12,8 +12,8 @@ spark = studio.session()
 events = spark.table("bronze.events").select("event_id", "player_id", "event_type", "amount_cents")
 
 # The previous owner knew pandas better than Spark.
-# TODO: Every row of bronze.events travels to this machine here. Compute the
-#       same table with DataFrame operations instead, and write it directly.
+# TODO(L3-1): every row of bronze.events travels to this machine here. Which of
+#             the steps below could the executors do instead?
 pdf = events.toPandas()
 pdf = pdf.drop_duplicates("event_id")
 paid = pdf[(pdf.event_type == "purchase") & pdf.amount_cents.notna()]

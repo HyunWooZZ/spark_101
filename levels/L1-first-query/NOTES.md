@@ -15,7 +15,7 @@
 
 ## L1-2 Prediction
 
-> Read the old daily_revenue.py against the SLA. Which rules does it break, and for each one, will
+> Read the old daily_revenue.py against the table's rules. Which does it break, and for each, will
 > it make revenue_cents too high, too low, or leave it unchanged? And purchases?
 
 ## L1-3 Quiz

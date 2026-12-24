@@ -1,6 +1,6 @@
 """L2-1: finance's two morning reports from one read of bronze.events.
 
-The SLA (`quest show L2-1`) has the rules. Run it with `quest check L2-1`.
+`quest show L2-1` has the rules. Run it with `quest check L2-1`.
 """
 
 from pyspark.sql import functions as F
@@ -19,9 +19,8 @@ paid = (
 # The previous owner liked to see how many purchases there were.
 print(f"{paid.count()} paid purchases")
 
-# TODO: How many times does this script read bronze.events? Each action
-#       above and below runs its plan from the start. Make it read the table
-#       once, and leave the server's memory as you found it.
+# TODO(L2-1): each action above and below runs its plan from the start. How
+#             many times does this script read bronze.events?
 
 daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
     F.sum("amount_cents").alias("revenue_cents"),

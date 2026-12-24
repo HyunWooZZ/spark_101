@@ -1,6 +1,6 @@
 """L6-3: the catalog's revenue per item, written for Spark 3.
 
-The SLA (`quest show L6-3`) has the rules. Run it with `quest check L6-3`.
+`quest show L6-3` has the rules. Run it with `quest check L6-3`.
 """
 
 from pyspark.sql import functions as F
@@ -15,7 +15,7 @@ paid = (
     .dropDuplicates(["event_id"])
 )
 
-# TODO: Both lines below worked on Spark 3. Did they work correctly?
+# TODO(L6-3): both lines below worked on Spark 3. Did they work correctly?
 # Store items have ids like "i012"; bundles have plain numbers.
 store = paid.filter(F.col("item_id").cast("int").isNull())
 by_item = store.groupBy("item_id").agg(

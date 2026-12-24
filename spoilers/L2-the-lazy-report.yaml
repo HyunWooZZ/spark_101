@@ -1,0 +1,27 @@
+# Spoilers for L2: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L2-1:
+  hints:
+    - |
+      Count the actions in the old script: every one runs the whole plan, from reading
+      bronze.events on. The print in the middle is an action too.
+    - |
+      DataFrame.cache() / persist() in the PySpark API reference, and "Caching Data" in
+      chapter 7. With Spark Connect, the cached data lives on the server, not in your program.
+    - |
+      Keep paid purchases in memory once (cache), drop the action you only needed for a
+      print, write both tables from the cached DataFrame, then unpersist it.
+  review: |
+    Lazy evaluation means each action re-runs its plan from the source. Caching marks a
+    DataFrame so the first action materializes it on the executors and later actions read it
+    from there. The count() for a log line cost a full read. Spark cannot share work between
+    two actions unless you tell it to.
+
+L2-2:
+  review: |
+    With Spark Connect the client builds unresolved plans, so a misspelled column fails when
+    the plan reaches the server: at the first action or schema request, not on the line that
+    introduced it. df.columns and df.schema are round trips to the server for analysis.
+    Caching is the server's memory, shared by sessions on it, until unpersisted.

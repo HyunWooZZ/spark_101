@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Caching and Persistence of Data")
 > 🎯 Quests: L14-1 💀 · L14-2 🧠 · L14-3 🎤
-> 📜 SLA and SLOs: `quest show L14-1` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -44,6 +44,8 @@ spark = prepare(studio.session())
 ```
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why not a global temp view?** It lives in the server application, so it dies with the server too.
 - **Why not write an intermediate table?** That works, and survives anything; it costs a write and a cleanup. For state that is cheap to rebuild, rebuild it.

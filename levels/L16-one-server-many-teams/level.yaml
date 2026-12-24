@@ -20,6 +20,9 @@ quests:
       report.py starts an exploratory query in a background thread, writes the report, and
       exits: "the query stops when we exit". It does not: the server keeps running it for
       everyone else to wait on. Stop it when the report is done, and only it.
+    read:
+      - "1. The server runs what clients started"
+      - "2. Tags and interruption"
     predict: ["L16-1 Prediction"]
     answer: ["L16-1 Observation"]
     run:
@@ -47,23 +50,6 @@ quests:
         why: |
           A query the client abandoned keeps the shared executors busy until the server notices
           the session is gone, minutes later. Every other team's jobs wait behind it.
-    hints:
-      - |
-        Where does a Spark Connect query run, and what happens on the server when the client
-        process exits? Watch the Jobs tab of the Spark UI after the program ended.
-      - |
-        Spark Connect sessions can tag operations and interrupt them by tag:
-        SparkSession.addTag, interruptTag, interruptAll, interruptOperation. Tags are per
-        thread. See the PySpark API reference.
-      - |
-        In the exploration thread, spark.addTag("exploration") before the query; in the main
-        thread, spark.interruptTag("exploration") once the report is written.
-    review: |
-      A Connect client sends plans; the server executes them and keeps executing them when the
-      client disappears, until the operation is interrupted or the session expires. Tags label a
-      thread's operations, so one job can stop exactly what it started (interruptTag) without
-      touching other work in the same session, let alone other sessions. interruptAll stops all of
-      a session's operations; releasing the session (spark.stop()) ends it entirely.
 
   - id: L16-2
     type: mission
@@ -73,6 +59,8 @@ quests:
       Finance's own application (team-finance) runs a long backfill in one thread and the
       nightly report in another. The report stands in line behind every task of the backfill.
       Let it start as soon as a slot frees up, without stopping the backfill.
+    read:
+      - "4. Inside one application: FIFO, FAIR, and pools (L16-2)"
     predict: ["L16-2 Prediction"]
     answer: ["L16-2 Observation"]
     run:
@@ -102,22 +90,6 @@ quests:
         why: |
           Tasks of other jobs that started after the report was submitted and before its first
           task: how long the report stood in line, counted in tasks.
-    hints:
-      - |
-        Read "Scheduling Within an Application" in the job scheduling guide. What does Spark do by
-        default when two threads submit jobs at the same time?
-      - |
-        The default spark.scheduler.mode is FIFO: the first job's pending tasks take every slot
-        that frees up. Pools (spark.scheduler.pool) only mean something in the other mode.
-      - |
-        Set spark.scheduler.mode to FAIR in the manifest. Pools are optional on top: they give job
-        streams weights and minimum shares.
-    review: |
-      Within one application, the scheduler orders jobs FIFO by default: the first job's pending
-      tasks take every free slot. In FAIR mode, a newly submitted job gets the next free slot.
-      Pools (picked per thread with a local property, configured in fairscheduler.xml) add
-      weights and minimum shares between job streams, and are ignored in FIFO mode. Neither mode
-      preempts: a task that runs forever keeps its slot, so long jobs should come in short tasks.
 
   - id: L16-3
     type: quiz
@@ -125,10 +97,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L16-3 Quiz" in NOTES.md in your own words.
+    read:
+      - "3. What a session isolates, and what it does not"
+      - "5. The client is not the server"
     answer: ["L16-3 Quiz"]
-    review: |
-      A shared Connect server isolates sessions (views, settings, artifacts) but not resources:
-      every session's jobs share the same executors. Fair scheduler pools, per-team servers, and
-      Kubernetes quotas are the platform's levers. And the client is not the server: Python code
-      a query sends (UDFs, foreachBatch functions) runs in the server's Python, with the server's
-      libraries.

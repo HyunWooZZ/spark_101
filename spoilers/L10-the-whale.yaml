@@ -1,0 +1,33 @@
+# Spoilers for L10: the hints and the reviews (the answers) of its quests.
+# `quest hint <id>` reveals one hint at a time, and `quest check <id>` prints the
+# review when you pass.
+
+L10-1:
+  hints:
+    - |
+      Find the stage with one huge task (Spark UI, Stages tab: the task summary's max vs median
+      "Shuffle Read Records"). Which operator needs all of one key's rows in one partition?
+    - |
+      AQE splits skewed partitions of joins, not of window functions or aggregations: rows a
+      window needs together must stay together. Do they all need to? Read the table's rule again: which
+      rows does one break ever compare?
+    - |
+      A break only compares events of one player on one day. Partition the window by player and
+      day, and the whale's rows spread over thirty partitions instead of one.
+  review: |
+    Skew is a key with far more rows than the others; every operator that needs a key's rows
+    together (a window, a sort-merge join, a non-combinable aggregation) puts them in one task.
+    AQE's skew join splits a skewed join partition and replicates the other side; aggregations
+    combine partially on the map side. For everything else, find a finer key the logic allows
+    (here, the day), or salt: add a random part to the key, compute per salted key, and combine.
+
+L10-2:
+  review: |
+    Adaptive execution fixes what runtime statistics reveal at stage boundaries: partition
+    counts, join strategies, skewed join partitions. Skew inside a window or a custom
+    aggregation is still yours to design away.
+
+L10-3:
+  review: |
+    Skew stories are an interview staple: say how you found it (max vs median in the stage
+    summary), why the engine could not fix it, and what you changed.

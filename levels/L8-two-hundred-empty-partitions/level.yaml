@@ -20,6 +20,10 @@ quests:
       someone tuned for launch week. It writes hundreds of tiny files and runs hundreds of tasks
       for 240 rows. Make it write a handful of files with a handful of tasks, without tuning a
       partition count for this job.
+    read:
+      - "1. Why a fixed partition count is wrong"
+      - "2. Query stages and runtime statistics"
+      - "3. Files follow tasks"
     predict: ["L8-1 Prediction"]
     answer: ["L8-1 Observation"]
     run:
@@ -53,24 +57,6 @@ quests:
         why: |
           A task is scheduled, launched, and reported even when its partition is empty. Hundreds
           of tasks for a few kilobytes are pure overhead on a shared server.
-    hints:
-      - |
-        Count the files (`quest check` prints output_files) and look at the Stages tab of the
-        Spark UI: how many tasks does the stage after the shuffle run, and how many of them read
-        anything?
-      - |
-        Adaptive query execution measures each shuffle's output after the map side and merges
-        small partitions before the reduce side starts. See "Coalescing Post Shuffle Partitions"
-        in the SQL performance tuning guide.
-      - |
-        Remove the two settings and let AQE coalesce the shuffle partitions to the data. Check
-        the final plan for AQEShuffleRead with "coalesced".
-    review: |
-      A fixed spark.sql.shuffle.partitions is right for one data size at most. With AQE on (the
-      default since Spark 3.2), Spark sizes the reduce side after the map side finished, from
-      real statistics: partitions are merged toward spark.sql.adaptive.advisoryPartitionSizeInBytes,
-      so a small day runs a few tasks and a big day many. coalesce(1) also gives one file, but
-      runs the whole reduce side in one task on every day, however big.
 
   - id: L8-2
     type: quiz
@@ -78,8 +64,7 @@ quests:
     points: 10
     goal: |
       Answer the questions under "L8-2 Quiz" in NOTES.md in your own words.
+    read:
+      - "2. Query stages and runtime statistics"
+      - "Why this way? / Other options"
     answer: ["L8-2 Quiz"]
-    review: |
-      AQE re-optimizes at the boundaries between query stages, where shuffle (or broadcast) output
-      has been materialized and measured: coalescing partitions, switching joins (L9), and
-      splitting skewed partitions (L10). It cannot change what happens before the first shuffle.

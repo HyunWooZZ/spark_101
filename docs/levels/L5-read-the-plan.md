@@ -2,7 +2,7 @@
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 3 ("The Catalyst Optimizer") and chapter 7 ("Data Partitioning")
 > 🎯 Quests: L5-1 🟢 · L5-2 🔵
-> 📜 SLA and SLOs: `quest show L5-2` and [how grading works](../slo.md)
+> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -37,6 +37,8 @@ Leaves are scans. Above them, filters and projections run in the same stage (who
 An aggregation on keys K needs all rows with the same K in one partition. Spark inserts an Exchange **only if the child's partitioning does not already satisfy it**. Hash partitioning on a subset of K satisfies it: rows partitioned by `player_id` already have every `(player_id, day)` together. One `repartition("player_id")` can serve two aggregations.
 
 ## Why this way? / Other options
+
+> 🚧 **Read this after you pass the level.** It compares designs, and some of that gives a solution away.
 
 - **Why is the global sort an Exchange?** `orderBy` needs a total order across partitions, so Spark samples the data, picks range boundaries, and shuffles by range. A table has no order; sort only what a person reads.
 - **Why not `coalesce` instead of `repartition(8)`?** `coalesce` merges partitions without a shuffle. But here neither is needed: the number of output files is a write concern (Act 3 lets AQE pick it).
