@@ -1,4 +1,4 @@
-"""L8-1 alternative: a hand-tuned count of 2, right for this data size only.
+"""L8-1 wrong variant: a hand-tuned count of 2, right for this data size only.
 
 `quest show L8-1` has the rules. Run it with `quest check L8-1`.
 """

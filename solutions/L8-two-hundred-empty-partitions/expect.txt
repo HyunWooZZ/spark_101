@@ -4,5 +4,6 @@ starter L8-2 pass
 reference L8-1 pass
 # One file, but the 400 reduce tasks still run, and a shuffle more.
 repartition-1 L8-1 fail
-# A smaller hand-tuned count passes here; the guide explains why it breaks on big days.
-few-partitions L8-1 pass
+# Few files and tasks today, but every day is held to that many: partition_cap.
+few-partitions L8-1 fail
+coalesce-1 L8-1 fail
