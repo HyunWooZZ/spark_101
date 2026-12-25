@@ -1,8 +1,10 @@
 # L8 · Two Hundred Empty Partitions
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 12 ("Adaptive Query Execution")
-> 🎯 Quests: L8-1 🔵 · L8-2 🧠
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L8-1](../quests/L8-1.md) 🔵 · [L8-2](../quests/L8-2.md) 🧠
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -14,16 +16,21 @@ Act 3 opens on a settings file nobody remembers writing: adaptive execution off,
 
 `spark.sql.shuffle.partitions` sets how many reduce tasks every shuffle has. Right for one data size at most: too high and most tasks read nothing (or a few rows) and each writes its own small file; too low and each task holds too much and spills (Act 4).
 
+![With 400 partitions on an ordinary day most of the 400 tasks have nothing to do. With 2 partitions in launch week two huge tasks run while the other cores are idle.](../figures/l8-fixed.svg)
+
+1. On an ordinary day, the last stage has 240 rows to share among 400 tasks. Each task is still scheduled, started, and reported.
+2. In launch week, a count that fits the ordinary day puts half of everything into one task.
+3. More cores do not help: there are only two pieces.
+
 ### 2. Query stages and runtime statistics
 
 With adaptive query execution (AQE, on by default since Spark 3.2), Spark cuts the plan at every shuffle and broadcast into **query stages**, runs them in order, and re-optimizes the rest of the plan once a stage has finished and measured its output:
 
-```
-stage 1: scan → filter → partial aggregate → shuffle write  ── measured: 400 partitions, 3 KB in total
-                                                               │
-AQE: "merge partitions toward 64 MB"  ─────────────────────────┘
-stage 2: AQEShuffleRead (coalesced, 1 partition) → final aggregate → write 1 file
-```
+![Three cases. On an ordinary day AQE merges 200 small partitions into one task. In launch week it keeps big partitions apart. When only 2 partitions were planned, launch week runs in two tasks.](../figures/l8-merge.svg)
+
+1. Stage 1 wrote 200 pieces, and AQE measured them: a few kilobytes in total. It merges neighbors until a partition is worth a task (`AQEShuffleRead`, "coalesced"). Here that is one.
+2. The same program in launch week: the pieces are big, so more of them stay on their own.
+3. With two planned partitions there is nothing to merge, and AQE plans no more than that.
 
 The target size is `spark.sql.adaptive.advisoryPartitionSizeInBytes` (64 MB by default); `spark.sql.adaptive.coalescePartitions.minPartitionSize` keeps it from going too small. A small day runs a few tasks, a big day many, with the same code.
 
@@ -32,6 +39,14 @@ The merging goes one way. The map side has already split its output into the pla
 ### 3. Files follow tasks
 
 An Iceberg write without a requested distribution writes one file per task (per table partition) that received rows. Fewer, fuller reduce partitions mean fewer, larger files. The referee counts the data files in your table's snapshot as `output_files`.
+
+## Quests
+
+Work from the quest's own page, linked at the top. It repeats what is below for that quest.
+
+### 🔵 L8-1 Let the engine size it
+
+The final plan is in the Spark UI: SQL tab (<http://localhost:30140/SQL/>), the newest query, then the `AQEShuffleRead` nodes.
 
 ## Why this way? / Other options
 

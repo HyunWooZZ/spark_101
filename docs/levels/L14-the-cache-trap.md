@@ -1,8 +1,10 @@
 # L14 · The Cache Trap
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Caching and Persistence of Data")
-> 🎯 Quests: L14-1 💀 · L14-2 🧠 · L14-3 🎤
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L14-1](../quests/L14-1.md) 💀 · [L14-2](../quests/L14-2.md) 🧠 · [L14-3](../quests/L14-3.md) 🎤
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -20,6 +22,14 @@ your Python process (client)          Spark Connect server (driver)
 ```
 
 The client holds plans. Everything named or remembered lives in the **session on the server**: temp views, `cache()`d relations, `spark.conf.set` values, registered UDFs. A restarted server has no sessions; an idle session also expires on its own (`spark.connect.session.manager.defaultSessionTimeout`). Even global temp views belong to the server application and die with it.
+
+![Timeline: a program creates a view and a cache in its session and writes report 1. The server restarts. The new session is empty, so report 2, which reads the view, fails.](../figures/l14-session.svg)
+
+1. The program creates the temp view `paid`. It lives in the session, on the server.
+2. The first report is written. A table in the lake belongs to nobody's session.
+3. After the restart, the program opens a new session.
+4. It tries the second report. The plan on the client still says "read `paid`".
+5. The name means nothing to the new session.
 
 ### 2. Caching, precisely
 

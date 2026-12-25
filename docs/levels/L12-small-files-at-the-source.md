@@ -1,8 +1,10 @@
 # L12 · Small Files at the Source
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Optimizing and Tuning") and chapter 9 ("Building Reliable Data Lakes")
-> 🎯 Quests: L12-1 🔵 · L12-2 🧠
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L12-1](../quests/L12-1.md) 🔵 · [L12-2](../quests/L12-2.md) 🧠
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -14,10 +16,11 @@ Everyone reads silver.events. Its writer spreads rows over 48 tasks "to use ever
 
 Each writing task opens one file per table partition it receives rows for. With rows spread randomly, every task holds rows of every day:
 
-```
-48 tasks × 30 days  ─▶  ~1,440 files of ~400 rows
-30 days, one writer each  ─▶  30 files of ~20,000 rows
-```
+![When rows are spread at random, each of 48 tasks holds rows of all 30 days and writes 30 files. When rows are brought together by day, a task writes one file.](../figures/l12-files.svg)
+
+1. Task 1 got a random share of the rows, so it has some of every day and opens 30 files.
+2. So does each of the 48 tasks: up to 1,440 files of about 400 rows.
+3. A task that has all rows of a day, and only those, writes one file of about 20,000 rows.
 
 ### 2. Write distribution modes
 

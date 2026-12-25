@@ -1,8 +1,10 @@
 # L20 · The Raid
 
 > 📖 Read first: your own NOTES.md files, L1 to L19
-> 🎯 Quest: L20-1 💀
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L20-1](../quests/L20-1.md) 💀
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -10,7 +12,17 @@ Season finale night. The streamer is live, finance, live ops, and an analyst all
 
 ## How to play it
 
-The chaos comes at fixed phases, so each run gets further than the last. Work like an on-call engineer:
+The chaos comes at fixed phases:
+
+![Timeline of the raid: revenue is written, the Connect server restarts, breaks are written, every executor is killed, and regulars are written.](../figures/l20-night.svg)
+
+1. The job starts, with an analyst's exploration beside it, and writes finance's revenue.
+2. The Connect server restarts. Which parts of the job lived in it?
+3. Live ops' longest breaks, with the whale in the data.
+4. Every executor dies. Which parts of the job lived on them?
+5. The regulars, a join with the whale, and the job has to end with nothing left running.
+
+So each run gets further than the last. Work like an on-call engineer:
 
 1. **Predict first.** List every mistake you can find, with the level that taught it and the SLO or failure it will cause.
 2. **Run, read the first failure, fix that, run again.** `quest check L20-1` prints the program's output, then each SLO.

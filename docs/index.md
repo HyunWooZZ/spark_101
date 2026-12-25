@@ -18,10 +18,10 @@ A sequel to [Kafka Quest](https://hyunwoozz.github.io/kafka_101/): the events yo
 quest doctor          # is the lab healthy?
 quest pledge          # optional: declare a no-AI run
 quest status          # levels and progress
-quest show            # the quest you are on: start here, come back here
+quest show            # what to do now: the quest you are on
 ```
 
-`quest show` is the brief for one quest, in the order you work: the data and the tables with their rules, which section of this guide to read, the prediction to write, the SLOs, and the file and line of every `TODO`. Then run `quest check <quest>`; if it does not pass, it says what to look at next.
+`quest show` says what counts as passing and what to do, step by step, and links to the quest's web page: the same steps with pictures, commands, and background. Then run `quest check <quest>`; if it does not pass, it says what to look at next.
 
 !!! warning "Spoilers"
     The hints and the reviews (the answers) are plain text in the repository's `spoilers/` folder, which the Codespace's file explorer and search hide. Let `quest hint` open them one at a time.
@@ -34,7 +34,7 @@ quest show            # the quest you are on: start here, come back here
 | Command | What it does |
 |---|---|
 | `quest status` | Levels, quests, score |
-| `quest show [id]` | Everything to work on a quest, by default the one you are on (`--full` adds the SLA and why each SLO) |
+| `quest show [id]` | A quest on one screen: when you pass, what to do, where your code is, and a link to the quest's web page. Without an ID, the quest you are on; `--full` adds the reading, the questions for your notes, the SLA, and why each SLO has its target |
 | `quest check <id>` | Run your program, inject failures, and grade |
 | `quest hint <id>` | Reveal the next hint (−5 points when you pass) |
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |
@@ -90,5 +90,7 @@ git push                                           # afterwards
 | [L18 Streaming the Season](levels/L18-streaming-the-season.md) | Ch. 8 | ✅ |
 | [L19 Keep the Lake Healthy](levels/L19-keep-the-lake-healthy.md) | Ch. 9 | ✅ |
 | [L20 The Raid](levels/L20-the-raid.md) | All of it | ✅ |
+
+Every quest has its own page, listed under its level in the menu and at the top of the level's guide.
 
 How it is built: [Design](design.md). All levels at a glance: [Level map](curriculum.md).

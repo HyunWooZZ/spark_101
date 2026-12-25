@@ -241,22 +241,26 @@ func TestBrief(t *testing.T) {
 	}
 	mission, boss := &l.Quests[0], &l.Quests[1]
 	wantText(t, brief(mission, QuestRecord{}, false), []string{
+		"The output has at most 30 data files (output_files <= 30 files)\n",
+		"The table to write\n   finance.daily_revenue (day, revenue_cents, purchases): One row per UTC day.",
+		"1. Read: https://hyunwoozz.github.io/spark_101/quests/L9-1/\n",
+		"2. Predict: ⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n",
+		"a. Fewer files (output_files)\n         levels/L9-x/job.py:1\n",
+		"b. No history (output_snapshots)\n         levels/L9-x/job.py:2, 3\n",
+		"5. Check: quest check L9-1",
 		"Reads bronze.events: about 612,000 rows (30 days × 20,000 events), 20,000 players, 2% of",
-		"Writes finance.daily_revenue (day, revenue_cents, purchases)\n      One row per UTC day.",
 		"on the shared Spark Connect server, for at most 5 minutes",
-		"/levels/L9-x/#1-files-tasks-partitions-they-touch",
-		"⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n      How many files?",
-		"a. Fewer files\n      🎯 output_files <= 30 files\n      ✏️  levels/L9-x/job.py:1\n",
-		"b. No history\n      🎯 output_snapshots <= 1 snapshots\n      ✏️  levels/L9-x/job.py:2, 3\n",
-		"In every step\n      🎯 wrong_rows",
-	}, []string{"Never late.", "one a day", "think", "Done well."})
-	wantText(t, brief(mission, QuestRecord{}, true), []string{"Never late.", "🎯 output_files <= 30 files\n           why: one a day"}, []string{"think", "Done well."})
+	}, []string{"Never late.", "one a day", "How many files?", "think", "Done well."})
+	wantText(t, brief(mission, QuestRecord{}, true), []string{
+		"Never late.", "(output_files <= 30 files)\n     why: one a day\n",
+		"/levels/L9-x/#1-files-tasks-partitions-they-touch\n", "         How many files?\n",
+	}, []string{"think", "Done well."})
 	wantText(t, brief(mission, QuestRecord{HintsUsed: 1, Passed: true}, false), []string{"1. think", "Done well."}, []string{"look"})
 	wantText(t, brief(boss, QuestRecord{}, false), []string{
-		"Writes silver.events\n      Every event",
+		"silver.events: Every event",
 		"SparkApplication, in namespace team-finance, for at most 8 minutes",
 		`At studio.phase("written"), quest kills the Spark Connect server.`,
-		"levels/L9-x/app.yaml:1\n   levels/L9-x/job.py\n",
+		"levels/L9-x/app.yaml:1\n      levels/L9-x/job.py\n",
 	}, nil)
 }
 

@@ -13,15 +13,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"spark101/internal/gen"
 )
 
-// A brief is what `quest show` prints: everything a learner needs while
-// working on one quest, on one screen. What can be read from the level files
-// and the referee (the data, the tables and their rules, the failures, the
-// SLOs, where the TODOs are) is, so it cannot drift from what `quest check`
-// plays and grades.
+// A brief is what `quest show` prints: what counts as passing and what to do,
+// on one screen. It is the short version of the quest's web page
+// (docs/quests, made by pages_test.go), in the same order. What can be read
+// from the level files and the referee (the data, the tables and their rules,
+// the failures, the SLOs, where the TODOs are) is, so neither can drift from
+// what `quest check` plays and grades.
 
 // guideSite is where the docs workflow publishes docs/ (mkdocs.yml, site_url).
 const guideSite = "https://hyunwoozz.github.io/spark_101/"
@@ -107,8 +109,8 @@ func (l *Level) files(root string, q *Quest, todos []Todo) []string {
 	return at
 }
 
-// Brief renders a quest for `quest show`. full adds the level's SLA and why
-// each SLO has its target.
+// Brief renders a quest for `quest show`. full adds the sections to read, the
+// notes' questions, the level's SLA, and why each SLO has its target.
 func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string, error) {
 	todos, err := l.Todos(root)
 	if err != nil {
@@ -123,83 +125,92 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s · %s (%s, %d pts)\n\n%s\n", Icons[q.Type], q.ID, q.Title, q.Type, q.Points, strings.TrimSpace(q.Goal))
+	line := func(first, rest, text string) { b.WriteString(wrap(first, rest, text) + "\n") }
+	fmt.Fprintf(&b, "%s %s · %s (%s, %d pts)\n\n", Icons[q.Type], q.ID, q.Title, q.Type, q.Points)
+	line("", "", q.Goal)
+
+	b.WriteString("\n🎯 You pass when\n")
+	for _, s := range q.SLOs {
+		line("   ", "   ", fmt.Sprintf("%s (%s)", s.Plain(), s))
+		if full {
+			line("     why: ", "     ", s.Why)
+		}
+	}
+	if len(q.Answer) > 0 {
+		fmt.Fprintf(&b, "   %s\n", answersNeeded(q))
+	}
 	if q.Run != nil {
-		facts, err := runFacts(q.Run)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", q.ID, err)
+		b.WriteString("\n📋 " + tablesTitle(q.Run) + "\n")
+		for _, o := range q.Run.AllOutputs() {
+			t, err := outputFacts(o)
+			if err != nil {
+				return "", fmt.Errorf("%s: %w", q.ID, err)
+			}
+			line("   ", "      ", t.heading()+": "+t.rule)
 		}
-		b.WriteString("\n🎮 The run\n" + facts)
 	}
 
-	b.WriteString("\n📖 Read first\n")
-	if len(q.Read) == 0 {
-		fmt.Fprintf(&b, "   %s\n", guideURL(l.Guide, ""))
+	b.WriteString("\n👉 Do this\n")
+	step := 0
+	next := func(format string, a ...any) {
+		step++
+		fmt.Fprintf(&b, "   %d. %s\n", step, fmt.Sprintf(format, a...))
 	}
-	for _, h := range q.Read {
-		fmt.Fprintf(&b, "   %s\n      %s\n", h, guideURL(l.Guide, h))
-	}
-
-	writeNotes := func(title string, headings []string, prompt bool) {
-		if len(headings) > 0 {
-			b.WriteString(title)
-		}
+	// inNotes is a step that writes sections of NOTES.md.
+	inNotes := func(do stage, headings []string) {
 		for _, h := range headings {
 			mark := "⬜"
 			if written[h] != "" {
 				mark = "✅"
 			}
-			fmt.Fprintf(&b, "   %s %s  %s:%d\n", mark, h, rel(root, l.NotesPath()), notes[h].line)
-			if prompt && written[h] == "" && notes[h].prompt != "" {
-				fmt.Fprintf(&b, "      %s\n", strings.ReplaceAll(notes[h].prompt, "\n", "\n      "))
+			next("%s: %s %s  %s:%d", do, mark, h, rel(root, l.NotesPath()), notes[h].line)
+			if full && written[h] == "" {
+				line("         ", "         ", notes[h].prompt)
 			}
 		}
 	}
-	writeNotes("\n📝 Predict before you run\n", q.Predict, true)
-
-	writeSLO := func(prefix string, s SLO) {
-		fmt.Fprintf(&b, "%s%s\n", prefix, s)
-		if full {
-			b.WriteString(wrap(strings.Repeat(" ", len([]rune(prefix))+3), "why: "+s.Why))
-		}
-	}
-	if len(q.Steps) > 0 {
-		b.WriteString("\n🪜 Steps (quest check after each one shows which are done)\n")
-		for _, s := range q.Steps {
-			fmt.Fprintf(&b, "   %s. %s\n", s.ID, s.Title)
-			for _, slo := range q.SLOs {
-				if slices.Contains(s.SLOs, slo.SLI) {
-					writeSLO("      🎯 ", slo)
+	for _, a := range q.stages() {
+		switch a {
+		case doRead, doReview:
+			next("%s: %s", a, pageURL(q.ID))
+			if full {
+				for _, h := range q.Read {
+					fmt.Fprintf(&b, "      %s\n         %s\n", h, guideURL(l.Guide, h))
 				}
 			}
-			for _, at := range places(todos, q.ID+s.ID) {
-				fmt.Fprintf(&b, "      ✏️  %s\n", at)
+		case doPredict:
+			inNotes(a, q.Predict)
+		case doAnswer, doWrite, doTell:
+			inNotes(a, q.Answer)
+		case doSteps:
+			next("%s", a)
+			for _, s := range q.Steps {
+				line("      "+s.ID+". ", "         ", fmt.Sprintf("%s (%s)", s.Title, strings.Join(s.SLOs, ", ")))
+				for _, at := range places(todos, q.ID+s.ID) {
+					fmt.Fprintf(&b, "         %s\n", at)
+				}
 			}
-		}
-		if shared := q.sharedSLOs(); len(shared) > 0 {
-			b.WriteString("   In every step\n")
-			for _, slo := range shared {
-				writeSLO("      🎯 ", slo)
+		case doChange:
+			next("%s", a)
+			for _, at := range l.files(root, q, todos) {
+				fmt.Fprintf(&b, "      %s\n", at)
 			}
-		}
-	} else {
-		if len(q.SLOs) > 0 {
-			b.WriteString("\n🎯 SLOs (how you are graded)\n")
-			for _, slo := range q.SLOs {
-				writeSLO("   ", slo)
-			}
-		}
-		if at := l.files(root, q, todos); len(at) > 0 {
-			fmt.Fprintf(&b, "\n✏️  Your files (:lines are the TODOs)\n   %s\n", strings.Join(at, "\n   "))
+		case doCommands:
+			next("%s", a)
+		case doTry, doCheck, doAgain:
+			next("%s: quest check %s", a, q.ID)
 		}
 	}
 
+	if q.Run != nil {
+		b.WriteString("\n🎮 The run\n")
+		for _, f := range runFacts(q.Run) {
+			line("   ", "      ", f)
+		}
+	}
 	if full && l.SLA != "" {
 		fmt.Fprintf(&b, "\n📜 SLA (the promise this level must keep)\n   %s\n", strings.ReplaceAll(strings.TrimSpace(l.SLA), "\n", "\n   "))
 	}
-
-	writeNotes("\n📝 Write to pass\n", q.Answer, false)
-
 	if rec.HintsUsed > 0 {
 		b.WriteString("\n💡 Hints revealed so far\n")
 		for i := 0; i < rec.HintsUsed && i < len(q.Hints); i++ {
@@ -209,16 +220,111 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 	if rec.Passed && q.Review != "" {
 		fmt.Fprintf(&b, "\n🔍 Review (you passed)\n   %s\n", strings.ReplaceAll(strings.TrimSpace(q.Review), "\n", "\n   "))
 	}
-	fmt.Fprintf(&b, "\n▶ quest check %s", q.ID)
+	var more []string
 	if len(q.Hints) > rec.HintsUsed {
-		fmt.Fprintf(&b, "\n  Stuck: quest hint %s", q.ID)
+		more = append(more, "Stuck? quest hint "+q.ID)
 	}
-	if !full && (l.SLA != "" || len(q.SLOs) > 0) {
-		fmt.Fprintf(&b, "\n  The SLA, and why each SLO: quest show %s --full", q.ID)
+	if !full && len(q.SLOs) > 0 {
+		more = append(more, "Why these targets? quest show "+q.ID+" --full")
 	}
-	b.WriteString("\n")
+	if len(more) > 0 {
+		fmt.Fprintf(&b, "\n💡 %s\n", strings.Join(more, " · "))
+	}
 	return b.String(), nil
 }
+
+// stage is a step under "Do this". Its text is what quest show prints.
+type stage string
+
+const (
+	doRead     stage = "Read"
+	doPredict  stage = "Predict"
+	doTry      stage = "See what it does now"
+	doSteps    stage = "Change your code, one step at a time"
+	doChange   stage = "Change your code (:lines are the TODOs)"
+	doCommands stage = "Run the page's commands, and compare with your prediction"
+	doCheck    stage = "Check"
+	doWrite    stage = "Write what you saw"
+	doAgain    stage = "Check again"
+	doAnswer   stage = "Answer from memory"
+	doReview   stage = "Read up on what you were unsure about"
+	doTell     stage = "Tell it"
+)
+
+// stages returns what to do in a quest, in order. quest show and the quest's
+// page both print this list, each in its own form.
+func (q *Quest) stages() []stage {
+	switch q.Type {
+	case "quiz":
+		return []stage{doAnswer, doReview, doCheck}
+	case "story":
+		return []stage{doTell, doCheck}
+	}
+	out := []stage{doRead}
+	if len(q.Predict) > 0 {
+		out = append(out, doPredict)
+	}
+	if q.Run == nil {
+		return append(out, doCommands, doWrite, doCheck)
+	}
+	// Running the old code first shows whether the prediction was right, and
+	// gives the numbers to compare with. A tutorial has nothing to compare,
+	// and one that only submits a manifest has nothing to change either.
+	if q.Type != "tutorial" {
+		out = append(out, doTry)
+	}
+	switch {
+	case len(q.Steps) > 0:
+		out = append(out, doSteps)
+	case q.Type != "tutorial" || q.Run.Manifest == "":
+		out = append(out, doChange)
+	}
+	out = append(out, doCheck)
+	if len(q.Answer) > 0 {
+		// The notes ask what the run showed, so they come after it.
+		out = append(out, doWrite, doAgain)
+	}
+	return out
+}
+
+// answersNeeded says which NOTES.md sections must be written to pass.
+func answersNeeded(q *Quest) string {
+	return "Your " + strings.Join(q.Answer, " and ") + " is written in NOTES.md, in your own words"
+}
+
+// plainSLOs says what an SLI's target means in plain words. {n} is the target
+// and {size} a target in bytes.
+var plainSLOs = map[string]string{
+	"wrong_rows":          "Every table holds exactly the right rows",
+	"jobs":                "The counting ran as Spark jobs on the server",
+	"input_records":       "Spark reads at most {n} rows",
+	"result_bytes":        "At most {size} go to the driver as results",
+	"shuffle_write_bytes": "At most {size} are shuffled",
+	"exchanges":           "The data is shuffled at most {n} times",
+	"max_plan_operators":  "No plan has more than {n} operators",
+	"python_udfs":         "No row goes through a Python function",
+	"output_files":        "The output has at most {n} data files",
+	"output_snapshots":    "At most {n} snapshot of the table is left",
+	"tasks":               "The job runs at most {n} tasks",
+	"partition_cap":       "Every step could use at least {n} tasks if the data grew",
+	"sort_merge_joins":    "No join has to sort and shuffle both sides",
+	"broadcast_joins":     "Nothing is broadcast",
+	"skew_ratio":          "No task reads more than {n} times as much as the median task",
+	"jobs_unfinished":     "Nothing you started is still running at the end",
+	"report_waited_tasks": "At most {n} other tasks start while the report waits",
+	"executors_released":  "At least {n} executor goes back while the job waits",
+}
+
+// Plain says in plain words what the SLO asks for.
+func (s SLO) Plain() string {
+	return strings.NewReplacer(
+		"{n}", thousands(int64(s.Target)),
+		"{size}", format(s.Target, "bytes"),
+	).Replace(plainSLOs[s.SLI])
+}
+
+// pageURL is the published web page of a quest.
+func pageURL(id string) string { return guideSite + "quests/" + id + "/" }
 
 // Advice says what to look at after a check that did not pass: for a quest
 // with steps, which are done and where the next one's code is; otherwise why
@@ -241,7 +347,7 @@ func Advice(root string, l *Level, q *Quest, sli map[string]float64) (string, er
 		if m := missed(append([]SLO{completedSLO}, q.SLOs...)); len(m) > 0 {
 			b.WriteString("\n🎯 Missed\n")
 			for _, s := range m {
-				b.WriteString(wrap("   ", s.SLI+": "+s.Why))
+				b.WriteString(wrap("   ", "   ", s.SLI+": "+s.Why) + "\n")
 			}
 		}
 		return b.String(), nil
@@ -350,31 +456,56 @@ func (s SLO) measured(sli map[string]float64) string {
 	return fmt.Sprintf("%s is %s, want %s %s", s.SLI, format(v, s.Unit), s.Op, format(s.Target, s.Unit))
 }
 
-// runFacts describes a run from its definition: the data it reads, the
-// tables it must write and their rules, where it runs, and its failures.
-func runFacts(r *Run) (string, error) {
-	var b strings.Builder
-	b.WriteString(wrap("   ", "Reads "+dataFacts(r.Data)))
-	for _, o := range r.AllOutputs() {
-		ans, err := findAnswer(o.Answer)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString("   Writes " + o.Table)
-		if len(ans.values) > 0 { // without values, the table is a copy: every column
-			fmt.Fprintf(&b, " (%s)", strings.Join(slices.Concat(ans.keys, ans.values), ", "))
-		}
-		b.WriteString("\n" + wrap("      ", ans.rule))
+// output is a table a run must write, as the referee checks it.
+type output struct {
+	table   string
+	columns []string // empty if the table is a copy: every column
+	rule    string
+}
+
+func outputFacts(o Output) (output, error) {
+	ans, err := findAnswer(o.Answer)
+	if err != nil {
+		return output{}, err
 	}
+	out := output{table: o.Table, rule: ans.rule}
+	if len(ans.values) > 0 {
+		out.columns = slices.Concat(ans.keys, ans.values)
+	}
+	return out, nil
+}
+
+// heading is the table with its columns: "finance.tier_revenue (tier, ...)".
+func (o output) heading() string {
+	if len(o.columns) == 0 {
+		return o.table
+	}
+	return fmt.Sprintf("%s (%s)", o.table, strings.Join(o.columns, ", "))
+}
+
+// tablesTitle heads the tables a run must write.
+func tablesTitle(r *Run) string {
+	if len(r.AllOutputs()) == 1 {
+		return "The table to write"
+	}
+	return "The tables to write"
+}
+
+// runFacts describes a run from its definition: the data it reads, where it
+// runs, and its failures.
+func runFacts(r *Run) []string {
 	where := "on the shared Spark Connect server"
 	if r.Kind == "sparkapp" {
 		where = "as its own SparkApplication, in namespace " + r.namespace()
 	}
-	fmt.Fprintf(&b, "   Runs %s, for at most %g minutes\n", where, r.timeLimit().Minutes())
-	for _, c := range r.Chaos {
-		fmt.Fprintf(&b, "   💀 At studio.phase(%q), quest %s. Keep that call where it is.\n", c.On, chaosFacts[c.Action])
+	facts := []string{
+		"Reads " + dataFacts(r.Data),
+		fmt.Sprintf("Runs %s, for at most %g minutes", where, r.timeLimit().Minutes()),
 	}
-	return b.String(), nil
+	for _, c := range r.Chaos {
+		facts = append(facts, fmt.Sprintf("💀 At studio.phase(%q), quest %s. Keep the call there", c.On, chaosFacts[c.Action]))
+	}
+	return facts
 }
 
 var chaosFacts = map[string]string{
@@ -409,26 +540,24 @@ func thousands(n int64) string {
 	return s
 }
 
-// wrap breaks text into lines of about 95 characters, the width of the goals
-// in level.yaml. The first line starts with indent; the others line up.
-func wrap(indent, text string) string {
-	const width = 95
-	pad := strings.Repeat(" ", len([]rune(indent)))
+// wrap breaks text into lines of at most 100 characters: the first starts with
+// first, the others with rest.
+func wrap(first, rest, text string) string {
+	const width = 100
+	line := first
 	var b strings.Builder
-	line := indent
-	empty := true
-	for _, w := range strings.Fields(text) {
-		if !empty && len([]rune(line))+1+len([]rune(w)) > width {
+	for i, w := range strings.Fields(text) {
+		switch {
+		case i == 0:
+		case utf8.RuneCountInString(line)+1+utf8.RuneCountInString(w) > width:
 			b.WriteString(line + "\n")
-			line, empty = pad, true
-		}
-		if !empty {
+			line = rest
+		default:
 			line += " "
 		}
 		line += w
-		empty = false
 	}
-	return b.String() + line + "\n"
+	return b.String() + line
 }
 
 var notSlug = regexp.MustCompile(`[^\w\s-]`)

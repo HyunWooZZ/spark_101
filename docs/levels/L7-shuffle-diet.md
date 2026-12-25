@@ -1,8 +1,10 @@
 # L7 · Shuffle Diet
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Optimizing and Tuning Spark Applications")
-> 🎯 Quests: L7-1 🔵 · L7-2 🧠 · L7-3 🎤
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L7-1](../quests/L7-1.md) 🔵 · [L7-2](../quests/L7-2.md) 🧠 · [L7-3](../quests/L7-3.md) 🎤
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -12,18 +14,26 @@ Finance wants revenue by player tier: four rows. The job that produces them join
 
 ### 1. What a shuffle costs
 
-```
- map side (every executor)                      reduce side (every executor)
- rows ─▶ partition by key ─▶ sorted blocks on local disk ── network fetch ──▶ merge ─▶ next operator
-```
+![Two executors in a shuffle: each splits its rows by key, writes them to local disk, sends most of them over the network, and merges what it receives.](../figures/l7-shuffle.svg)
 
-Every row an Exchange receives is serialized, written to local disk, and fetched over the network by the reducer that owns its key. The referee adds up the bytes written as `shuffle_write_bytes`. The SQL tab of the Spark UI shows them per Exchange.
+1. Map side: each task sorts its rows by the partition their key belongs to.
+2. It writes them to the executor's local disk, serialized.
+3. Every reducer fetches its part from every executor. With more executors, a larger share comes from another machine.
+4. Reduce side: the parts are merged, and the next operator finds equal keys together.
+
+A row that is dropped after the shuffle has made the whole trip for nothing. The referee adds up the bytes written as `shuffle_write_bytes`. The SQL tab of the Spark UI shows them per Exchange.
 
 ### 2. Three ways to shrink a shuffle
 
 1. **Do not shuffle**: does anything after an Exchange need the distribution it made? A shuffle whose work the next shuffle undoes can go.
-2. **Fewer rows**: filter before the shuffle. Catalyst pushes filters down past many operators, but not past `dropDuplicates` on another column: it cannot know the duplicates are identical, so moving the filter could change which row survives.
+2. **Fewer rows**: filter before the shuffle. Catalyst pushes filters down past many operators, but not past `dropDuplicates` on another column: it cannot know the duplicates are identical, so moving the filter could change which row survives (picture below).
 3. **Fewer columns**: select what you need early. Catalyst prunes unused columns on its own in most plans, but not columns an operator above still references.
+
+![Two rows share an event_id, one with amount 499 and one with null. Deduplicating first may keep the null row, which the filter then drops. Filtering first always keeps 499.](../figures/l7-swap.svg)
+
+1. Two rows share `e1`, and they are not the same: one has an amount. `dropDuplicates(["event_id"])` may keep either.
+2. If it keeps row B, the filter for paid purchases drops that one, too, and nothing is left.
+3. In the other order, row B is gone before the choice, and row A is always kept. Two orders, two answers: Catalyst may not swap them. Whether *you* may depends on what you know about your duplicates.
 
 ### 3. Join where the data is small
 

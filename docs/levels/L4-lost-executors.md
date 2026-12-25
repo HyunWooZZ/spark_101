@@ -1,8 +1,10 @@
 # L4 · Lost Executors
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 1 (RDDs and lineage) and chapter 7
-> 🎯 Quests: L4-1 🔵 · L4-2 💀 · L4-3 🎤
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L4-1](../quests/L4-1.md) 🔵 · [L4-2](../quests/L4-2.md) 💀 · [L4-3](../quests/L4-3.md) 🎤
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -13,6 +15,12 @@ The game's season leaderboard decays: every night, a player's score keeps 90% of
 ### 1. Lineage is both a safety net and a cost
 
 Every DataFrame remembers how it was made: its lineage. Spark uses it to recompute a lost partition from the source, which is why losing an executor rarely loses data. But the lineage is also the plan: after 30 iterations, the plan of the final write contains all 30 days. The driver analyzes and optimizes that plan for every action, and with Spark Connect the client sends it over gRPC each time. The referee measures what ran as `max_plan_operators`.
+
+![The plans of days 1, 2, 3, and 30 as growing rows of boxes: each contains all days before it. After a cut, the plan of day 31 only holds the stored result and day 31.](../figures/l4-lineage.svg)
+
+1. Day 2 is computed from the DataFrame of day 1. That is a plan, not a result, so day 2's plan contains it.
+2. By day 30 there are thirty days in one plan, and every action starts by analyzing all of them.
+3. Cutting the lineage means storing a result. The next plan reads it and starts small again.
 
 Thirty nested joins still run, slowly, with a plan of hundreds of operators. A longer season, or one more expression per day, may not run at all. The analyzer resolves a plan by applying its rules until nothing changes, and gives up after a fixed number of rounds. An earlier version of this very job, with the decay written as `(xp * 9 / 10).cast("long")`, ended like this:
 
@@ -42,6 +50,13 @@ Every action runs its plan from the source (L2), so each time you cut the lineag
 ### 4. What an executor takes with it
 
 An executor holds cached blocks, local checkpoints, and **shuffle files** (map outputs other stages fetch). Losing it means: tasks running on it are retried; shuffle files it wrote are refetched by recomputing the stage that wrote them (a `FetchFailed` and a retried stage); cached blocks are recomputed from lineage; local checkpoint blocks are lost.
+
+![What was on a dead executor and what follows: a running task runs again elsewhere, shuffle files and cached blocks are computed again, a local checkpoint cannot be.](../figures/l4-lost.svg)
+
+1. A task has not promised anything yet. The driver gives it to another executor.
+2. Shuffle files are missing when the next stage wants to fetch them. Spark runs the stage that wrote them again, for the missing part.
+3. A cache keeps its lineage, so its lost partitions can be computed again.
+4. A local checkpoint is a cut whose result lived only here.
 
 ## Why this way? / Other options
 
