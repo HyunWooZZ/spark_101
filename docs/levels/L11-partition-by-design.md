@@ -1,8 +1,10 @@
 # L11 · Partition by Design
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Data Partitioning") and chapter 9 ("Building Reliable Data Lakes")
-> 🎯 Quests: L11-1 🔵 · L11-2 🧠
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L11-1](../quests/L11-1.md) 🔵 · [L11-2](../quests/L11-2.md) 🧠
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -20,6 +22,12 @@ manifest list ─▶ manifests (partition ranges) ─▶ data files (partition v
 ```
 
 A filter prunes a file only if the file's partition values or column statistics rule it out. In a table partitioned by day, every file's player_id range covers almost all players, so `player_id IN (...)` prunes nothing.
+
+![A table partitioned by day. Every file's range of players covers p0001234, so a lookup by player reads all days. A lookup of one day skips all other files.](../figures/l11-skip.svg)
+
+1. The metadata says which players a file covers, from the smallest to the largest. This range includes p0001234, so the file might have it.
+2. The same is true for each of the thirty days.
+3. For a question about one day, the same table is ideal: the partition value rules out 29 of 30 without opening them.
 
 ### 2. Partition transforms
 

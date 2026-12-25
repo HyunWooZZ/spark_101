@@ -1,8 +1,10 @@
 # L19 · Keep the Lake Healthy
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 9 ("Building Reliable Data Lakes")
-> 🎯 Quests: L19-1 🔵 · L19-2 🎤
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L19-1](../quests/L19-1.md) 🔵 · [L19-2](../quests/L19-2.md) 🎤
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -29,12 +31,32 @@ Frequent commits leave small files (slow to plan and read), many snapshots (each
 
 Order matters: compact first, then expire, so the pre-compaction files become unreferenced and are deleted.
 
+![After compaction the newest snapshot has one file per day while older snapshots still hold every small file. Expiring then deletes them; expiring before the compaction leaves them in place.](../figures/l19-order.svg)
+
+1. Compaction writes new files and a new snapshot that points to them.
+2. It deletes nothing: every older snapshot still points to the small files.
+3. Expiring removes the older snapshots, and with them the last pointer to the small files.
+4. In the other order, there is nothing to free when you expire, and the compaction afterwards leaves the small files with the snapshot before it.
+
 !!! warning "Keeping one snapshot is not a default"
     This table is rebuilt every night and nobody reads it during the window, so its SLA keeps no history. On most tables that would be a mistake: a long query or a stream that still reads an expired snapshot fails when its files are gone, and there is no way back from a bad write. Iceberg's default of five days is there for them. Expire what nobody needs, not everything you can.
 
 ### 3. Running it beside writers
 
 Compaction commits like any writer. When a streaming job commits during a rewrite, Iceberg's optimistic concurrency detects the conflict; `partial-progress.enabled` commits finished groups as it goes, and retries handle the rest. Production schedules the routine (a nightly job, or a managed service) per table.
+
+## Quests
+
+Work from the quest's own page, linked at the top. It repeats what is below for that quest.
+
+### 🔵 L19-1 Maintenance window
+
+Iceberg describes itself in metadata tables. After a check, ask the table for its history and its files:
+
+```bash
+uv run python -c "import studio; studio.session().table('silver.events_live.snapshots').select('committed_at', 'operation').show(40, False)"
+uv run python -c "import studio; studio.session().table('silver.events_live.files').groupBy('partition').count().show(40, False)"
+```
 
 ## Why this way? / Other options
 

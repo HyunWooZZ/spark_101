@@ -1,8 +1,10 @@
 # L5 · Read the Plan
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 3 ("The Catalyst Optimizer") and chapter 7 ("Data Partitioning")
-> 🎯 Quests: L5-1 🟢 · L5-2 🔵
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L5-1](../quests/L5-1.md) 🟢 · [L5-2](../quests/L5-2.md) 🔵
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -32,9 +34,34 @@ AdaptiveSparkPlan
 
 Leaves are scans. Above them, filters and projections run in the same stage (whole-stage codegen, marked `*`). Every `Exchange` ends a stage: it hash-partitions (or range-partitions, for a sort) rows across executors so the next operator finds equal keys together. `BroadcastExchange` sends a small table to every executor instead.
 
+![Timeline of two stages: both tasks of stage 1 scan, sum, and write their Exchange output; the task of stage 2 waits until the slower one is done, then fetches and finishes.](../figures/l5-stages.svg)
+
+1. The bottom of the tree runs first: scan, filter, and partial aggregate, all in one task per input split.
+2. The Exchange ends the task. Its output is on the executor's local disk, sorted by who will need it.
+3. Stage 2 needs a piece from every task of stage 1, so it cannot start before the slowest one is done.
+4. Then it fetches its pieces and runs the operators above the Exchange.
+
 ### 3. Exchanges come from required distributions
 
 An aggregation on keys K needs all rows with the same K in one partition. Spark inserts an Exchange **only if the child's partitioning does not already satisfy it**. Hash partitioning on a subset of K satisfies it: rows partitioned by `player_id` already have every `(player_id, day)` together. So the order and the keys of your operators decide how many Exchanges a plan needs: which single partitioning would satisfy every aggregation in yours?
+
+![Rows of two players on two days in two partitions. As read, a player's Monday is in both partitions. After an Exchange on player and day it is in one, but the player's days are still spread over both.](../figures/l5-exchange.svg)
+
+1. As read, player p1's Monday is in both partitions. A task sees one partition, so no task can count that day.
+2. After an Exchange on `(player, day)`, everything about p1's Monday is in one place.
+3. Everything about p1 is not: Monday went one way, Tuesday the other. An aggregation per player needs one more Exchange here.
+
+## Quests
+
+Work from the quest's own page, linked at the top. It repeats what is below for that quest.
+
+### 🟢 L5-1 Predict, then explain
+
+```bash
+uv run python levels/L5-read-the-plan/explain_me.py
+```
+
+For each query, look for `Exchange` and `BroadcastExchange`, from the bottom up. The number in brackets leads to the operator's details below the tree: what an `Exchange` partitions by is there.
 
 ## Why this way? / Other options
 

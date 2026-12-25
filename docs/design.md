@@ -95,20 +95,41 @@ Teams in the story, each with an SLA:
 
 The 🎤 story quest is new in this course. `record/history.jsonl` already holds the before and after numbers of every check, so learners practice the most common platform interview question ("tell me about a performance problem you fixed") with real data.
 
-### One brief per quest
+### One page per quest
 
 Learner feedback on Kafka Quest (2026-12): a quest's facts were spread over the guide, `quest show`, `level.yaml`, and the `TODO`s, and `level.yaml` showed the hints and the answers to anyone who opened it. So each place has one job:
 
 | Place | Its one job |
 |---|---|
-| `quest show` | The brief, on one screen, in working order: goal, data, output tables with their rules, failures, sections to read, prediction, SLOs, files with their `TODO` lines. Without an ID it shows the quest the learner is on |
-| Guide | Ideas, and commands to explore with. No quest instructions |
+| Quest page ([example](quests/L8-1.md)) | One quest, in working order: when you pass, what to do in numbered steps, then the commands, pictures, data, and reasons |
+| `quest show` | The page's short version, on one screen. Without an ID it shows the quest the learner is on |
+| Guide | Ideas, with their pictures; commands to explore with, under the quest they help with |
 | `TODO(L7-1)` | A place in the code and one question. `TODO(L19-1b)` belongs to step b |
 | `NOTES.md` | Predictions, observations, quiz answers |
 | `level.yaml` | What quest plays and grades. Nothing in it is a spoiler |
 | `spoilers/<level>.yaml` | Hints and reviews, keyed by quest. Plain text, so they can be reviewed; hidden from the Codespace's explorer and search, so nobody meets them by accident |
 
-The brief is generated: the data, the failures, and the time limit from `run:`, each table's columns and rule from the referee's own answer (`internal/quest/answers.go`), the `TODO` lines from the files. So it cannot drift from what `quest check` plays. `level.yaml` adds `read:` (guide headings) and, on missions whose parts have SLOs of their own, `steps:`. A failed check names the missed SLOs, or the step to do next; boss fights have no steps, since finding the cause is the exercise. `go test` keeps steps, `TODO`s, headings, and spoilers in agreement (`internal/quest/brief_test.go`).
+Every page has the same four parts: *You pass when* (plain words first, then the SLI), *Do this*, *Details*, *Stuck?*. The layout and the pictures are Kafka Quest's, so that learners who come from there find their way. Quizzes show no pictures: they are answered from memory, and the page then says what to read up on.
+
+The pages and the brief are generated: the data, the failures, and the time limit from `run:`, each table's columns and rule from the referee's own answer (`internal/quest/answers.go`), the `TODO` lines from the files, and the pictures and commands from the guide. So they cannot drift from what `quest check` plays. `level.yaml` adds `read:` (guide headings) and, on missions whose parts have SLOs of their own, `steps:`. A failed check names the missed SLOs, or the step to do next; boss fights have no steps, since finding the cause is the exercise. `go test` keeps steps, `TODO`s, headings, and spoilers in agreement (`internal/quest/brief_test.go`, `pages_test.go`).
+
+Never edit a page. Change its source, then run:
+
+```bash
+go test ./internal/quest -run TestQuestPages -update   # docs/quests/*.md; a new page also needs a line in mkdocs.yml
+go test ./docs/figures -update                         # docs/figures/*.svg
+```
+
+What an SLI means in plain words is in `plainSLOs` (`internal/quest/brief.go`), and a new SLI needs an entry. A quest's commands go into its guide's *Quests* section, under a heading like the page's title (`### 🔵 L8-1 Let the engine size it`).
+
+### Pictures
+
+`docs/figures/*.go` draws two kinds of pictures, with the same colors (blue and orange: the first and the second actor; green: safe; red: where it goes wrong; gray: waits or gone) and numbered steps that a list right below explains:
+
+- **Order** (`New`): the result depends on who is first or on what runs when (a restart between two steps, lazy evaluation, a stage that waits for its slowest task). One row per actor, time from left to right.
+- **Structure** (`NewMap`): the point is what is where, or which way something goes (partitions, files, join sides, memory). One row per place or case.
+
+Settings, names, and lists stay text or tables. A picture shows the problem and the mechanism its section explains, never a quest's solution: where the next step is the exercise, it asks ("what now?"). Tests check that nothing overlaps or is cut off, that the files are current, that the list has an item for each number, and that some quest sends its reader there. Look at a new picture in light and dark mode, too.
 
 ### Good practice in every example
 
@@ -200,7 +221,7 @@ Kafka Quest's level CI showed where the time goes (run of 2026-12-13, six levels
 | One cluster per job, many levels per job | Levels are grouped into a few jobs (by Act, balanced by measured time) instead of one job each. Spark Connect makes this cheap: a variant is a new session on the running server, not a new cluster. quest restarts the server only for quests that measure memory or caching |
 | Variants share the data | loggen's output is a pure function of its seed and version. It is generated once per job (and cached by `actions/cache` keyed on the generator's version) and every variant reads the same bronze tables, writing to its own output namespace |
 | Stop at the first broken SLO in CI | A wrong variant only has to fail; quest's `--fail-fast` (CI only) ends the run when the referee can already tell, instead of finishing the whole scenario |
-| Play only what a change can affect | Kafka Quest's `scripts/ci-plan.sh` rules: a level's files play that level, an Act's code plays that Act, shared code plays everything, documentation and `spoilers/` play nothing; a merge whose tree already passed plays nothing |
+| Play only what a change can affect | Kafka Quest's `scripts/ci-plan.sh` rules: a level's files play that level, an Act's code plays that Act, shared code plays everything; documentation, `spoilers/`, unit tests, and the text of `quest show` (`brief.go`) play nothing; a merge whose tree already passed plays nothing |
 | Overlap independent work | `make up` builds and loads the Spark image in the background while the operator and the lake start |
 | Measure every run | `make up` writes the time of each phase to the job summary, and so will each level's variants, so optimizations follow numbers |
 | Small pieces | Operator requests trimmed from 1 CPU / 2 GiB to 200m / 512 MiB; executors start with 500m CPU requests so three Spark pods fit beside the lake on a 4-core runner |

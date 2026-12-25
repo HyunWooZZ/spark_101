@@ -14,7 +14,7 @@ The order matters: the **SLA** is what someone else depends on. **SLOs** are the
 
 ## How a quest uses them
 
-`quest show` prints the quest's SLOs before you start; `quest show --full` adds the level's SLA and why each SLO has its target. `quest check <id>` prints a table like this when your program finishes:
+A quest's page and `quest show` list its SLOs before you start, in plain words first; the page and `quest show --full` add the level's SLA and why each SLO has its target. `quest check <id>` prints a table like this when your program finishes:
 
 ```
    SLI                          measured  SLO              result

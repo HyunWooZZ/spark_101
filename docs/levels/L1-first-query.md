@@ -1,8 +1,10 @@
 # L1 · First Query
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapters 1-3
-> 🎯 Quests: L1-1 🟢 · L1-2 🔵 · L1-3 🧠
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L1-1](../quests/L1-1.md) 🟢 · [L1-2](../quests/L1-2.md) 🔵 · [L1-3](../quests/L1-3.md) 🧠
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -25,20 +27,17 @@ The referee knows the exact answer for every day, because quest generated the ev
 
 ### 1. Your program is a client, not Spark
 
-```
- your Codespace                     Kubernetes (namespace spark)
- ┌──────────────────────┐   gRPC    ┌─────────────────────────────┐
- │ daily_revenue.py      │ ───────▶ │ connect-0-driver             │
- │ pyspark-client        │  plans   │  Spark Connect server        │
- │ (no JVM, no data)     │ ◀─────── │  = the driver: plans, schedules│
- └──────────────────────┘ results  │      │ tasks                  │
-                                   │      ▼                        │
-                                   │ connect-exec-1  connect-exec-2│
-                                   │  executors: read files, compute│
-                                   └─────────────────────────────┘
-```
+![Timeline: your program builds a plan and an action sends it to the Connect server, which checks it and gives tasks to the executors. In a second program without an action, the server never hears of the plan.](../figures/l1-client.svg)
 
-`studio.session()` opens a Spark Connect session to `sc://localhost:30152`. Every DataFrame call on the client builds an **unresolved plan**; nothing is checked or run until an action sends the plan to the server. The server is the **driver**: it analyzes and optimizes the plan, splits it into jobs, stages, and tasks, and hands tasks to **executors**, which read the Iceberg files from object storage and compute.
+1. Your program calls `filter`, `groupBy`, and so on. Each call only adds to a plan on your machine.
+2. An action, such as `writeTo(...).createOrReplace()`, sends the plan to the server over gRPC.
+3. The server is the **driver**: it checks and optimizes the plan and splits it into tasks.
+4. The **executors**, two other pods, run the tasks: they read the Iceberg files from object storage and compute.
+5. Your program hears that the table is written. The rows never came to your machine.
+6. Another program makes the same calls, and ends without an action.
+7. The server never got a plan: no job, no table, and no error either.
+
+`studio.session()` opens a Spark Connect session to `sc://localhost:30152`. The client (`pyspark-client`) has no JVM and holds no data. What it builds is an **unresolved plan**: nobody has checked yet whether the table or its columns exist. The server analyzes it, and splits the work into jobs, stages, and tasks.
 
 ### 2. Transformations are lazy; actions run jobs
 
@@ -53,6 +52,25 @@ Finance's table has three rules. Each one is a transformation:
 - each event counts once (`event_id`), because delivery upstream is *at least once*.
 
 Note what nulls do: `sum` ignores them, `count("*")` counts rows, `count(column)` counts non-null values. A report can have the right revenue and the wrong purchase count.
+
+![Four raw rows: a paid purchase, the same event delivered again, a purchase with a null amount, and a refund. Only the first one should count.](../figures/l1-rules.svg)
+
+1. A paid purchase. It adds its amount and one purchase.
+2. The same event, delivered a second time: the same `event_id`, and everything about it counts twice.
+3. A purchase whose payment failed. `sum` ignores the null, `count("*")` does not.
+4. A refund. It has an `amount_cents`, too, and a sum does not ask what kind of event it came from.
+
+## Quests
+
+Work from the quest's own page, linked at the top. It repeats what is below for that quest.
+
+### 🟢 L1-1 Hello, Spark Connect
+
+While the check runs, watch the pods from a second terminal, and the jobs in the Spark UI (<http://localhost:30140>):
+
+```bash
+kubectl -n spark get pods -w
+```
 
 ## Why this way? / Other options
 

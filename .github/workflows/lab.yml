@@ -17,6 +17,10 @@ on:
       - smoke/**
       - cmd/**
       - internal/**
+      # Unit tests and the text of `quest show`: the levels workflow's static
+      # job runs them.
+      - "!**/*_test.go"
+      - "!internal/quest/brief.go"
       - pyproject.toml
       - Makefile
       - .github/workflows/lab.yml

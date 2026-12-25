@@ -1,8 +1,10 @@
 # L13 · The Whale Returns
 
 > 📖 Read first: *Learning Spark* (2nd ed.), chapter 7 ("Spark Joins") and chapter 12 ("Adaptive Query Execution": skew join)
-> 🎯 Quests: L13-1 💀 · L13-2 🧠
-> ▶️ Work from `quest show`: it has everything a quest needs, and links back to the sections to read here. New to SLOs? [How grading works](../slo.md)
+>
+> 🎯 Quests: [L13-1](../quests/L13-1.md) 💀 · [L13-2](../quests/L13-2.md) 🧠
+>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -26,11 +28,25 @@ After the shuffle map stages, AQE knows every partition's size. A partition of o
 - `spark.sql.adaptive.skewJoin.skewedPartitionFactor` (5) × the median partition, and
 - `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes` (256 MB).
 
-AQE then splits it into pieces of about the advisory size and **replicates** the other side's matching partition to each piece. The final plan's SortMergeJoin says `isSkew=true`. The defaults are tuned for production sizes. How big is the whale's partition here, and which of the two conditions does it meet?
+AQE then splits it into pieces of about the advisory size and **replicates** the other side's matching partition to each piece. The final plan's SortMergeJoin says `isSkew=true`.
+
+![A task that joins the whale's events with its total becomes three tasks, each with a third of the events and its own copy of the total.](../figures/l13-split.svg)
+
+1. All of the whale's events meet its one row of totals in a single task.
+2. AQE cuts the big side into pieces, and gives every piece the other side's whole partition.
+3. Each event is in exactly one piece, and finds its partner there. The result is the same.
+
+The defaults are tuned for production sizes. How big is the whale's partition here, and which of the two conditions does it meet?
 
 ### 3. Salting by hand
 
 Where AQE cannot help (a shape it does not recognize, an old Spark), salt: add `salt = rand() * n` to the skewed side, explode the other side over all n salts, and join on (key, salt). The whale's rows spread over n partitions; the small side is copied n times.
+
+![With a salt on the events only, two thirds of the whale's events find no matching total. With the totals copied for every salt, every event finds one.](../figures/l13-salt.svg)
+
+1. The key is now (player, salt), and the totals only have a row for salt 0. The events with salts 1 and 2 match nothing, and an inner join drops them without a word.
+2. The events fall into three keys, which can go to three tasks.
+3. With a copy of the totals for each salt, every event finds its partner, once.
 
 ## Why this way? / Other options
 

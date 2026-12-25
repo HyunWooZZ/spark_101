@@ -1,5 +1,7 @@
 # Builds the guide site with MkDocs Material and publishes it to GitHub Pages
 # from main. Pull requests only build it, in strict mode, to catch broken links.
+# The quest pages and pictures are generated, so the build also checks that they
+# are current: a change to a guide alone does not start the levels workflow.
 name: docs
 
 on:
@@ -27,6 +29,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Quest pages and pictures are current
+        run: go test ./docs/figures ./internal/quest
       - run: pip install mkdocs-material==9.8.2
       - run: mkdocs build --strict
         env:
