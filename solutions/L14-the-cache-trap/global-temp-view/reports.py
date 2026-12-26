@@ -35,24 +35,31 @@ def write(table, query):
             raise  # a wrong query or a missing view fails the same way every time
         except PySparkException as e:  # the server went away, or is still starting
             print(f"{table}, attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
+            if spark:
+                spark.stop()
             spark = None
             if attempt == ATTEMPTS:
                 raise
             time.sleep(PAUSE_S)
 
 
-write(
-    "finance.daily_revenue",
-    """
-    SELECT to_date(event_time) AS day, sum(amount_cents) AS revenue_cents, count(*) AS purchases
-    FROM global_temp.paid GROUP BY to_date(event_time)
-    """,
-)
-studio.phase("first_report")
-write(
-    "finance.country_revenue",
-    """
-    SELECT country, sum(amount_cents) AS revenue_cents, count(*) AS purchases
-    FROM global_temp.paid GROUP BY country
-    """,
-)
+try:
+    write(
+        "finance.daily_revenue",
+        """
+        SELECT to_date(event_time) AS day, sum(amount_cents) AS revenue_cents, count(*) AS purchases
+        FROM global_temp.paid GROUP BY to_date(event_time)
+        """,
+    )
+    studio.phase("first_report")
+    write(
+        "finance.country_revenue",
+        """
+        SELECT country, sum(amount_cents) AS revenue_cents, count(*) AS purchases
+        FROM global_temp.paid GROUP BY country
+        """,
+    )
+finally:
+    if spark:
+        spark.catalog.clearCache()  # the shared server's memory
+        spark.stop()

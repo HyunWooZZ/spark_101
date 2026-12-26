@@ -42,3 +42,4 @@ finally:
     # Also when the report fails: nobody is left to wait for the exploration.
     spark.interruptTag("exploration")
     explorer.join(timeout=60)
+    spark.stop()

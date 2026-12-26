@@ -11,3 +11,6 @@ events = spark.table("bronze.events")
 counts = events.groupBy("event_type").agg(F.count("*").alias("events"))
 counts.writeTo("scratch.event_counts").createOrReplace()
 print("done")
+
+# Your session lives on the shared server, which would keep it for an hour.
+spark.stop()

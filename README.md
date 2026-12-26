@@ -13,7 +13,8 @@ The references show how we would write the job at work, not only what passes:
 - retry only `PySparkException`, never `AnalysisException`, a limited number of
   times, and let the last failure out;
 - write so that a second run changes nothing, and drop tables only the job uses;
-- stop what the job started (a tagged query) also when the job fails.
+- stop what the job started (a tagged query) also when the job fails;
+- close the session (`spark.stop()`), and do not count on it for the cache.
 
 A wrong variant has one mistake, the one its docstring names. An alternative
 that passes says what it costs (`expect.txt`).

@@ -13,21 +13,24 @@ ATTEMPTS, PAUSE_S = 6, 15  # a new server takes about a minute
 
 def run() -> None:
     spark = studio.session()
-    paid = (
-        spark.table("bronze.events")
-        .filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
-        .dropDuplicates(["event_id"])
-    )
-    daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
-        F.sum("amount_cents").alias("revenue_cents"),
-        F.count("*").alias("purchases"),
-    )
-    daily.writeTo(TABLE).createOrReplace()
+    try:
+        paid = (
+            spark.table("bronze.events")
+            .filter((F.col("event_type") == "purchase") & F.col("amount_cents").isNotNull())
+            .dropDuplicates(["event_id"])
+        )
+        daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
+            F.sum("amount_cents").alias("revenue_cents"),
+            F.count("*").alias("purchases"),
+        )
+        daily.writeTo(TABLE).createOrReplace()
 
-    studio.phase("written")
+        studio.phase("written")
 
-    days = spark.table(TABLE).count()
-    print(f"{TABLE}: {days} days")
+        days = spark.table(TABLE).count()
+        print(f"{TABLE}: {days} days")
+    finally:
+        spark.stop()  # every attempt has its own session
 
 
 for attempt in range(1, ATTEMPTS + 1):

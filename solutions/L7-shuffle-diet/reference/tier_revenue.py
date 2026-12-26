@@ -22,3 +22,4 @@ tier_revenue = (
 )
 tier_revenue.writeTo("finance.tier_revenue").createOrReplace()
 print("finance.tier_revenue written")
+spark.stop()

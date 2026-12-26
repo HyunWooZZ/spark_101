@@ -33,3 +33,4 @@ flagged = (
 )
 flagged.writeTo("trust.flagged_activity").createOrReplace()
 print("silver.events_by_player and trust.flagged_activity written")
+spark.stop()

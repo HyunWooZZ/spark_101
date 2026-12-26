@@ -12,3 +12,4 @@ activity = per_day.groupBy("player_id").agg(F.count("day").alias("active_days"),
 
 activity.writeTo("liveops.player_activity").createOrReplace()
 print("liveops.player_activity written")
+spark.stop()

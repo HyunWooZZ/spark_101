@@ -1,4 +1,4 @@
-"""L3-2: finance's revenue job, surviving a Spark Connect server restart.
+"""L3-2 wrong variant: an idempotent write, but no retry after the restart.
 
 quest kills the server right after studio.phase("written"). Keep that call
 where it is. Run it with `quest check L3-2`.
@@ -28,3 +28,4 @@ studio.phase("written")
 
 days = spark.table(TABLE).count()
 print(f"{TABLE}: {days} days")
+spark.stop()

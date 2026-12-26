@@ -31,4 +31,6 @@ days = (
     .agg(F.count("*").alias("events"))
 )
 days.writeTo("trust.big_spender_days").createOrReplace()
+big_spenders.unpersist()
 print("trust.big_spender_days written")
+spark.stop()

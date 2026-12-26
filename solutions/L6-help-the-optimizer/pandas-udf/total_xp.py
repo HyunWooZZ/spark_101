@@ -27,3 +27,4 @@ xp = (
 )
 xp.writeTo("liveops.total_xp").createOrReplace()
 print("liveops.total_xp written")
+spark.stop()

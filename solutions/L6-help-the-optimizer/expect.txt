@@ -10,3 +10,5 @@ reference L6-3 pass
 pandas-udf L6-1 fail
 # Turning ANSI off brings Spark 3's silent overflow back: wrong numbers.
 ansi-off L6-3 fail
+# Without the filter the job runs again, and reports bundles as store items.
+keeps-bundles L6-3 fail

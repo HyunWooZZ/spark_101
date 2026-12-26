@@ -31,8 +31,10 @@ def step(name, fn):
     """Run fn(spark) until it succeeds, each time on a new session. Every step
     writes with createOrReplace, so running it twice is harmless."""
     for attempt in range(1, ATTEMPTS + 1):
+        spark = None
         try:
-            fn(connect())
+            spark = connect()
+            fn(spark)
             print(f"{name} done")
             return
         except AnalysisException:
@@ -42,6 +44,9 @@ def step(name, fn):
             if attempt == ATTEMPTS:
                 raise
             time.sleep(PAUSE_S)
+        finally:
+            if spark:
+                spark.stop()  # the next attempt or step opens its own
 
 
 def explore(spark):
@@ -90,23 +95,27 @@ def regular_days(spark):
     ).writeTo("liveops.regular_days").createOrReplace()
 
 
-explorer_session = connect()
-explorer = threading.Thread(target=explore, args=(explorer_session,), daemon=True)
-explorer.start()
 try:
-    step("clean events", clean)
-    step("finance.daily_revenue", revenue)
-finally:
-    # Before the restart takes its session away, and also when a step fails.
+    explorer_session = connect()
+    explorer = threading.Thread(target=explore, args=(explorer_session,), daemon=True)
+    explorer.start()
     try:
-        explorer_session.interruptTag("exploration")
-    except PySparkException as e:
-        print(f"the exploration's session is gone, and its query with it: {type(e).__name__}")
-    explorer.join(timeout=60)
-studio.phase("revenue_written")
+        step("clean events", clean)
+        step("finance.daily_revenue", revenue)
+    finally:
+        # Before the restart takes its session away, and also when a step fails.
+        try:
+            explorer_session.interruptTag("exploration")
+        except PySparkException as e:
+            print(f"the exploration's session is gone, and its query with it: {type(e).__name__}")
+        explorer.join(timeout=60)
+        explorer_session.stop()
+    studio.phase("revenue_written")
 
-step("liveops.longest_breaks", breaks)
-studio.phase("breaks_written")
+    step("liveops.longest_breaks", breaks)
+    studio.phase("breaks_written")
 
-step("liveops.regular_days", regular_days)
-step("clean up", lambda spark: spark.sql(f"DROP TABLE IF EXISTS {CLEAN}"))
+    step("liveops.regular_days", regular_days)
+finally:
+    # Nobody else reads the clean events, whether the job finished or not.
+    step("clean up", lambda spark: spark.sql(f"DROP TABLE IF EXISTS {CLEAN}"))

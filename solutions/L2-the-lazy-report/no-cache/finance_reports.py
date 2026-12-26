@@ -1,4 +1,4 @@
-"""L2-1 reference: two reports from one read of bronze.events."""
+"""L2-1 wrong variant: no cache, so each report reads bronze.events again."""
 
 from pyspark.sql import functions as F
 
@@ -25,3 +25,4 @@ by_country = paid.groupBy("country").agg(
 by_country.writeTo("finance.country_revenue").createOrReplace()
 
 print("finance reports written")
+spark.stop()

@@ -4,3 +4,5 @@ starter L2-2 pass
 reference L2-1 pass
 # Dropping the count() alone still reads bronze.events once per table.
 no-cache L2-1 fail
+# One read, exact tables, and the cache still on the shared server.
+forgot-unpersist L2-1 fail

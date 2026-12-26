@@ -15,16 +15,21 @@ spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", "128k")
 spark.conf.set("spark.sql.adaptive.coalescePartitions.minPartitionSize", "64k")
 spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes", "256k")
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"])
-events.groupBy("player_id").agg(F.count("*").alias("season_events")).writeTo(
-    "liveops.player_totals"
-).createOrReplace()
+# Two tables come from the same events: read and deduplicate them once.
+events = spark.table("bronze.events").select("event_id", "player_id", "event_time").dropDuplicates(["event_id"]).cache()
+try:
+    events.groupBy("player_id").agg(F.count("*").alias("season_events")).writeTo(
+        "liveops.player_totals"
+    ).createOrReplace()
 
-regulars = spark.table("liveops.player_totals").filter(F.col("season_events") >= 30)
-days = (
-    events.join(regulars, "player_id")
-    .groupBy(F.to_date("event_time").alias("day"))
-    .agg(F.count("*").alias("events"))
-)
-days.writeTo("liveops.regular_days").createOrReplace()
+    regulars = spark.table("liveops.player_totals").filter(F.col("season_events") >= 30)
+    days = (
+        events.join(regulars, "player_id")
+        .groupBy(F.to_date("event_time").alias("day"))
+        .agg(F.count("*").alias("events"))
+    )
+    days.writeTo("liveops.regular_days").createOrReplace()
+finally:
+    events.unpersist()  # the shared server's memory, also after a failure
 print("liveops.player_totals and liveops.regular_days written")
+spark.stop()

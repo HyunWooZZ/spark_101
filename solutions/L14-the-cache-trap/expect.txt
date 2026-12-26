@@ -5,3 +5,5 @@ starter L14-3 pass
 reference L14-1 pass
 # A global temp view belongs to the server application: it dies with it too.
 global-temp-view L14-1 fail
+# Closing the session does not free what it cached.
+forgot-unpersist L14-1 fail

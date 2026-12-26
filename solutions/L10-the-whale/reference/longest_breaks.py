@@ -33,3 +33,4 @@ breaks = gaps.groupBy("player_id").agg(F.max("gap_s").cast("long").alias("longes
 
 breaks.writeTo("liveops.longest_breaks").createOrReplace()
 print("liveops.longest_breaks written")
+spark.stop()

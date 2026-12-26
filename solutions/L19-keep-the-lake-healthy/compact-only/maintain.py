@@ -12,6 +12,7 @@ TABLE = "silver.events_live"
 spark = studio.session()
 
 # --- The ingest: another team's job. Leave it as it is. ---------------------
+# (It also reads bronze.events again for every day. That is theirs to fix.)
 spark.sql(f"""
     CREATE OR REPLACE TABLE {TABLE} (
         event_id STRING, player_id STRING, event_type STRING, event_time TIMESTAMP,
@@ -26,3 +27,4 @@ print(f"{TABLE}: ingest done")
 
 # --- Maintenance: yours. ---------------------------------------------------
 spark.sql(f"CALL lake.system.rewrite_data_files(table => '{TABLE}', options => map('min-input-files', '2'))")
+spark.stop()

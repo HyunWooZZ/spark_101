@@ -35,3 +35,4 @@ breaks = salted.groupBy("player_id").agg(F.max("m").cast("long").alias("longest_
 
 breaks.writeTo("liveops.longest_breaks").createOrReplace()
 print("liveops.longest_breaks written")
+spark.stop()

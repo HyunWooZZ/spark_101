@@ -20,3 +20,4 @@ stats = (
 )
 stats.writeTo("liveops.player_stats").createOrReplace()
 print("liveops.player_stats written")
+spark.stop()

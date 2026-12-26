@@ -1,4 +1,4 @@
-"""L1-2 reference: finance's daily revenue."""
+"""L1-2 wrong variant: an event delivered twice counts twice."""
 
 from pyspark.sql import functions as F
 
@@ -16,3 +16,4 @@ daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
 )
 daily.writeTo("finance.daily_revenue").createOrReplace()
 print("finance.daily_revenue written")
+spark.stop()

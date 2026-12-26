@@ -23,3 +23,4 @@ daily = paid.groupBy(F.to_date("event_time").alias("day"), "country").agg(
 )
 daily.writeTo("finance.country_daily").createOrReplace()
 print("finance.country_daily written")
+spark.stop()

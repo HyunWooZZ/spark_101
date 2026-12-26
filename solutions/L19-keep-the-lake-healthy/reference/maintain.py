@@ -15,6 +15,7 @@ TABLE = "silver.events_live"
 spark = studio.session()
 
 # --- The ingest: another team's job. Leave it as it is. ---------------------
+# (It also reads bronze.events again for every day. That is theirs to fix.)
 spark.sql(f"""
     CREATE OR REPLACE TABLE {TABLE} (
         event_id STRING, player_id STRING, event_type STRING, event_time TIMESTAMP,
@@ -36,3 +37,4 @@ spark.sql(f"CALL lake.system.rewrite_manifests(table => '{TABLE}')")
 now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
 spark.sql(f"CALL lake.system.expire_snapshots(table => '{TABLE}', older_than => TIMESTAMP '{now}', retain_last => 1)")
 print(f"{TABLE}: compacted and expired")
+spark.stop()

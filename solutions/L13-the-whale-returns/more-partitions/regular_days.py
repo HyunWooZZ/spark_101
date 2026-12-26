@@ -15,7 +15,8 @@ spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", "128k")
 spark.conf.set("spark.sql.adaptive.coalescePartitions.minPartitionSize", "64k")
 spark.conf.set("spark.sql.shuffle.partitions", "1000")
 
-events = spark.table("bronze.events").dropDuplicates(["event_id"])
+# Two tables come from the same events: read and deduplicate them once.
+events = spark.table("bronze.events").select("event_id", "player_id", "event_time").dropDuplicates(["event_id"]).cache()
 events.groupBy("player_id").agg(F.count("*").alias("season_events")).writeTo(
     "liveops.player_totals"
 ).createOrReplace()
@@ -27,4 +28,6 @@ days = (
     .agg(F.count("*").alias("events"))
 )
 days.writeTo("liveops.regular_days").createOrReplace()
+events.unpersist()
 print("liveops.player_totals and liveops.regular_days written")
+spark.stop()

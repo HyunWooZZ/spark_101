@@ -29,4 +29,5 @@ try:
 finally:
     # The cache is the shared server's memory: give it back, even after a failure.
     paid.unpersist()
+    spark.stop()
 print("finance reports written")

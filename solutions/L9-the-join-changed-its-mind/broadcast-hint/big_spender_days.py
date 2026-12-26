@@ -31,3 +31,4 @@ days = (
 )
 days.writeTo("trust.big_spender_days").createOrReplace()
 print("trust.big_spender_days written")
+spark.stop()

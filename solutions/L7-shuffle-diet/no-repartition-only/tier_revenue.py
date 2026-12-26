@@ -1,4 +1,4 @@
-"""L7-1: paid revenue by player tier, on a shuffle diet.
+"""L7-1 wrong variant: no repartition, but every event is still joined and deduplicated.
 
 `quest show L7-1` has the rules. Run it with `quest check L7-1`.
 """
@@ -22,3 +22,4 @@ tier_revenue = (
 
 tier_revenue.writeTo("finance.tier_revenue").createOrReplace()
 print("finance.tier_revenue written")
+spark.stop()

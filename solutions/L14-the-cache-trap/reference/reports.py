@@ -41,6 +41,8 @@ def write(table, query):
             raise  # a wrong query or a missing view fails the same way every time
         except PySparkException as e:  # the server went away, or is still starting
             print(f"{table}, attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
+            if spark:
+                spark.stop()
             spark = None
             if attempt == ATTEMPTS:
                 raise
@@ -66,3 +68,4 @@ try:
 finally:
     if spark:
         spark.catalog.uncacheTable("paid")  # the shared server's memory
+        spark.stop()
