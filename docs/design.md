@@ -124,6 +124,8 @@ What an SLI means in plain words is in `plainSLOs` (`internal/quest/brief.go`), 
 
 ### Pictures
 
+On the site, `docs/assets/pictures.js` enlarges a picture on a click and gives it the colors of the light/dark button.
+
 `docs/figures/*.go` draws two kinds of pictures, with the same colors (blue and orange: the first and the second actor; green: safe; red: where it goes wrong; gray: waits or gone) and numbered steps that a list right below explains:
 
 - **Order** (`New`): the result depends on who is first or on what runs when (a restart between two steps, lazy evaluation, a stage that waits for its slowest task). One row per actor, time from left to right.
