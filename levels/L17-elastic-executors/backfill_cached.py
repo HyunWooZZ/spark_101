@@ -31,3 +31,4 @@ paid.groupBy(F.to_date("event_time").alias("day")).agg(
     F.count("*").alias("purchases"),
 ).writeTo("finance.daily_revenue").createOrReplace()
 print("finance.daily_revenue written")
+spark.stop()

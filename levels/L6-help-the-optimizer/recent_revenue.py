@@ -24,3 +24,4 @@ daily = paid.groupBy(F.to_date("event_time").alias("day")).agg(
 )
 daily.writeTo("finance.recent_revenue").createOrReplace()
 print("finance.recent_revenue written")
+spark.stop()

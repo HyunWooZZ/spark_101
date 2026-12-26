@@ -35,3 +35,4 @@ by_country = paid.groupBy("country").agg(
 by_country.writeTo("finance.country_revenue").createOrReplace()
 
 print("finance reports written")
+spark.stop()

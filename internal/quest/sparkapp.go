@@ -46,11 +46,18 @@ func (r *Runner) app(ctx context.Context, l *Level, run *Run, tag string) bool {
 		r.printf("\n❌ %v\n", err)
 		return false
 	}
-	if out, err := kubectlIn(ctx, ns, doc, "apply", "-f", "-"); err != nil {
+	if out, err := kubectlIn(ctx, ns, doc, "apply", "-f", "-"); err != nil && ctx.Err() == nil {
 		r.printf("\n❌ The API server refused the SparkApplication:\n%s\n", indent(out+err.Error()))
 		return false
 	}
-	return r.waitApp(ctx, ns, name, run.timeLimit())
+	ok := r.waitApp(ctx, ns, name, run.timeLimit())
+	if ctx.Err() != nil {
+		// Interrupted (Ctrl+C): a running application would keep the
+		// team's quota until it ends.
+		r.printf("\n🧹 Interrupted: deleting SparkApplication %s/%s...\n", ns, name)
+		r.stopApp(context.WithoutCancel(ctx), ns, name)
+	}
+	return ok
 }
 
 // appManifest reads the learner's SparkApplication and adds the platform's
@@ -228,7 +235,9 @@ func (r *Runner) driverLog(ctx context.Context, ns, driver string) {
 }
 
 func (r *Runner) stopApp(ctx context.Context, ns, name string) {
-	_, _ = kubectlIn(ctx, ns, nil, "delete", "sparkapp", name, "--ignore-not-found", "--wait=false")
+	if out, err := kubectlIn(ctx, ns, nil, "delete", "sparkapp", name, "--ignore-not-found", "--wait=false"); err != nil {
+		r.printf("   deleting %s: %v %s\n", name, err, out)
+	}
 }
 
 // kubectlIn runs kubectl in namespace ns, with stdin if given.

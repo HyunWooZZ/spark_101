@@ -190,6 +190,9 @@ func hint(q *quest.Quest, prog *quest.Progress) error {
 func check(root string, levels []*quest.Level, l *quest.Level, q *quest.Quest, prog *quest.Progress) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The first Ctrl+C stops the run and cleans up after it; a second one
+	// ends quest at once.
+	context.AfterFunc(ctx, stop)
 	runner := &quest.Runner{Root: root, Out: os.Stdout}
 	r := prog.Record(q.ID)
 	passed, prepared, sli, err := runner.Check(ctx, l, q)

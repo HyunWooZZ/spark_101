@@ -12,3 +12,4 @@ spark.table("bronze.events").groupBy("event_type").agg(F.count("*").alias("event
     "scratch.event_counts"
 ).createOrReplace()
 print("scratch.event_counts written")
+spark.stop()

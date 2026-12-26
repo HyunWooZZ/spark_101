@@ -2,6 +2,7 @@ package gen
 
 import (
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -73,6 +74,12 @@ func (o *Once) First(e Event) bool {
 
 // Paid reports a purchase that earned money.
 func Paid(e Event) bool { return e.EventType == Purchase && e.AmountCents != nil }
+
+// Bundle reports an event on a bundle: its item_id is a plain number.
+func Bundle(e Event) bool {
+	_, err := strconv.ParseInt(e.ItemID, 10, 64)
+	return err == nil
+}
 
 // XP is the season experience an event is worth: 1 for a login, 10 for a
 // finished match, 5 for a paid purchase, nothing otherwise.

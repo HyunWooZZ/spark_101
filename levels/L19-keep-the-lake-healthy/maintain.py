@@ -12,6 +12,7 @@ TABLE = "silver.events_live"
 spark = studio.session()
 
 # --- The ingest: another team's job. Leave it as it is. ---------------------
+# (It also reads bronze.events again for every day. That is theirs to fix.)
 spark.sql(f"""
     CREATE OR REPLACE TABLE {TABLE} (
         event_id STRING, player_id STRING, event_type STRING, event_time TIMESTAMP,
@@ -29,3 +30,4 @@ print(f"{TABLE}: ingest done")
 #               rewrites them into fewer?
 # TODO(L19-1b): how many snapshots are there after that, and what do the old ones
 #               still hold on to?
+spark.stop()
