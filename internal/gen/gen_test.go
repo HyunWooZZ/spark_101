@@ -84,3 +84,33 @@ func TestDailyRevenueCountsPaidPurchasesOnce(t *testing.T) {
 		t.Fatalf("%d days, want %d", len(rev.Days), small.Days)
 	}
 }
+
+func TestBundleRatio(t *testing.T) {
+	if small.Hash() != (Spec{Seed: 7, Days: 3, Players: 100, EventsPerDay: 2000, DuplicateRatio: 0.05, FailedPaymentRatio: 0.1, BundleRatio: 0}).Hash() {
+		t.Error("a zero bundle_ratio changes the hash, so every lab would write its data again")
+	}
+	count := func(s Spec) (bundles, purchases int) {
+		if err := Generate(s, func(_ time.Time, events []Event) error {
+			for _, e := range events {
+				if e.EventType == Purchase {
+					purchases++
+				}
+				if Bundle(e) {
+					bundles++
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if b, _ := count(small); b != 0 {
+		t.Errorf("%d bundles without bundle_ratio, want 0", b)
+	}
+	s := small
+	s.BundleRatio = 0.2
+	if b, p := count(s); b < p/10 || b > p*3/10 {
+		t.Errorf("%d bundles of %d purchases with bundle_ratio 0.2", b, p)
+	}
+}

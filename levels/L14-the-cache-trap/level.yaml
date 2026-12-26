@@ -46,6 +46,13 @@ quests:
         target: 0
         unit: rows
         why: Both reports must be exact.
+      - sli: cached_left
+        op: "<="
+        target: 0
+        unit: relations
+        why: |
+          Closing a session does not free what it cached (L2): the cache belongs to the
+          server, and stays until someone unpersists it or the server ends.
 
   - id: L14-2
     type: quiz

@@ -19,3 +19,6 @@ counts = events
 # TODO(L1-1): write counts to scratch.event_counts, replacing whatever was there.
 
 print("done")
+
+# Your session lives on the shared server, which would keep it for an hour.
+spark.stop()

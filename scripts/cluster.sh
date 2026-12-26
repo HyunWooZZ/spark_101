@@ -5,6 +5,7 @@
 #
 #   scripts/cluster.sh up              create everything and wait until Spark Connect answers
 #   scripts/cluster.sh down            delete the cluster
+#   scripts/cluster.sh clean           delete event logs, phase files, and checkpoints of past runs
 #   scripts/cluster.sh status          show the Spark applications and pods
 #   scripts/cluster.sh restart-connect delete the Connect server and start a fresh one
 #
@@ -361,6 +362,37 @@ wait_for_url() {
 
 down() {
   k3d cluster delete "$CLUSTER"
+  rm -rf "$ROOT/.quest/phases"
+  remove_events
+}
+
+# remove_events deletes the event logs except the one named $1, if any. Spark
+# writes them as another user, so when this user may not delete them, a
+# container does.
+remove_events() {
+  local keep=${1:-}
+  [[ -d "$EVENTS" ]] || return 0
+  find "$EVENTS" -mindepth 1 -maxdepth 1 ${keep:+! -name "*$keep*"} -exec rm -rf {} + 2>/dev/null && return 0
+  docker run --rm -v "$EVENTS:/events" busybox:1.37.0 \
+    find /events -mindepth 1 -maxdepth 1 ${keep:+! -name "*$keep*"} -exec rm -rf {} +
+}
+
+# clean deletes what past runs left on the disk; every check reads every
+# event log again, so they also cost time. It keeps the running Connect
+# server's own log: the referee still needs it.
+clean() {
+  local app
+  app=$(curl -sf --max-time 5 http://localhost:30140/api/v1/applications | sed -nE 's/.*"id" *: *"([^"]+)".*/\1/p' | head -n 1) || true
+  if [[ -z "$app" ]] && k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
+    echo "The Spark Connect server does not answer, so its event log cannot be told from old ones. Try: make up" >&2
+    return 1
+  fi
+  if [[ -n "$app" ]]; then
+    docker exec "k3d-$CLUSTER-server-0" sh -c 'rm -rf /var/lib/spark-quest/checkpoints/*'
+  fi
+  rm -rf "$ROOT/.quest/phases"
+  remove_events "$app"
+  echo "Deleted the event logs, phase files, and checkpoints of past runs."
 }
 
 status() {
@@ -370,7 +402,8 @@ status() {
 case "${1:-}" in
   up) up ;;
   down) down ;;
+  clean) clean ;;
   status) status ;;
   restart-connect) restart_connect ;;
-  *) echo "usage: $0 up|down|status|restart-connect" >&2; exit 2 ;;
+  *) echo "usage: $0 up|down|clean|status|restart-connect" >&2; exit 2 ;;
 esac

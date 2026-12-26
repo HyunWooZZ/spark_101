@@ -311,6 +311,7 @@ var plainSLOs = map[string]string{
 	"broadcast_joins":     "Nothing is broadcast",
 	"skew_ratio":          "No task reads more than {n} times as much as the median task",
 	"jobs_unfinished":     "Nothing you started is still running at the end",
+	"cached_left":         "Nothing you cached is still on the server at the end",
 	"report_waited_tasks": "At most {n} other tasks start while the report waits",
 	"executors_released":  "At least {n} executor goes back while the job waits",
 }
@@ -524,6 +525,7 @@ func dataFacts(d gen.Spec) string {
 		{d.DuplicateRatio, "of events delivered twice"},
 		{d.FailedPaymentRatio, "of payments failed (no amount)"},
 		{d.HotKeyRatio, "of events by one player"},
+		{d.BundleRatio, "of purchases are bundles (numeric item_id)"},
 	} {
 		if r.ratio > 0 {
 			f += fmt.Sprintf(", %s%% %s", strconv.FormatFloat(r.ratio*100, 'f', -1, 64), r.what)

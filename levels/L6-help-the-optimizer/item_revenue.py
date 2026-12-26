@@ -24,3 +24,4 @@ by_item = store.groupBy("item_id").agg(
 )
 by_item.writeTo("finance.item_revenue").createOrReplace()
 print("finance.item_revenue written")
+spark.stop()

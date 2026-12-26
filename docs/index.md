@@ -42,6 +42,7 @@ quest show            # what to do now: the quest you are on
 | `quest pledge` | Declare a no-AI run (shown as a badge) |
 | `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make up` / `make down` / `make status` | Start, delete, inspect the cluster |
+| `make clean` | Delete the event logs, phase files, and checkpoints of past runs |
 | `make restart-connect` | Restart the Spark Connect server |
 | `make duckdb` | Query the Iceberg tables |
 
