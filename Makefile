@@ -3,7 +3,7 @@ UV_VERSION := 0.13.15
 DUCKDB_VERSION := v2.0.1
 DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
-.PHONY: tools up down status restart-connect smoke duckdb build operator
+.PHONY: tools up down clean status restart-connect smoke duckdb build operator
 
 ## tools: install k3d and uv if missing, the DuckDB CLI into bin/, and the
 ## Python environment (kubectl comes with the dev container)
@@ -23,6 +23,10 @@ up: tools
 ## down: delete the cluster and all its data
 down:
 	scripts/cluster.sh down
+
+## clean: delete the event logs, phase files, and checkpoints of past runs
+clean:
+	scripts/cluster.sh clean
 
 ## status: show the Spark applications and pods
 status:
