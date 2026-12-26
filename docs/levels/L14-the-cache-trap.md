@@ -16,12 +16,15 @@ Finance's nightly job caches the paid purchases in a temp view and writes two re
 
 ```
 your Python process (client)          Spark Connect server (driver)
-  DataFrame = an unresolved plan  ──▶  session: temp views, cached relations,
-  (no data, no state)                           settings (spark.conf), UDFs, artifacts
-                                       application: global temp views, the block manager
+  DataFrame = an unresolved plan  ──▶  session: temp views, settings (spark.conf),
+  (no data, no state)                           UDFs, artifacts
+                                       application: cached relations, global temp views,
+                                                    the block manager
 ```
 
-The client holds plans. Everything named or remembered lives in the **session on the server**: temp views, `cache()`d relations, `spark.conf.set` values, registered UDFs. A restarted server has no sessions; an idle session also expires on its own (`spark.connect.session.manager.defaultSessionTimeout`). Even global temp views belong to the server application and die with it.
+The client holds plans. Everything named or remembered lives **on the server**. Temp views, `spark.conf.set` values, and registered UDFs belong to your session. A restarted server has no sessions; an idle session also expires on its own (`spark.connect.session.manager.defaultSessionTimeout`, an hour).
+
+Global temp views and `cache()`d relations belong to the server application. They die with it, but not with your session: a cache stays after `spark.stop()`, until someone calls `unpersist()` (L2). So give the cache back first, and close the session after that.
 
 ![Timeline: a program creates a view and a cache in its session and writes report 1. The server restarts. The new session is empty, so report 2, which reads the view, fails.](../figures/l14-session.svg)
 
@@ -36,7 +39,8 @@ The client holds plans. Everything named or remembered lives in the **session on
 - `cache()` = `persist(MEMORY_AND_DISK)`: lazy, filled by the first action, blocks kept on executors.
 - Partitions are fixed when it is filled: Spark 4.1 does not apply adaptive execution to a cached plan (`spark.sql.optimizer.canChangeCachedPlanOutputPartitioning` is off), so what comes out of a shuffle is cached in 200 partitions, and every read of the cache runs 200 tasks. Fine for two reports; a loop over a small cached table pays it every time.
 - Executor lost: its blocks are recomputed from lineage, transparently.
-- Server lost: the session and its cache are gone; the plans your client holds name views that no longer exist.
+- Session closed: the blocks stay. The next query with the same plan, from any session, reads them.
+- Server lost: the session and the cache are gone; the plans your client holds name views that no longer exist.
 - `checkpoint()` / writing a table: survives both (L4).
 
 A cache is an optimization. Correctness must never depend on it.

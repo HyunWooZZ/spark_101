@@ -36,6 +36,10 @@ type Spec struct {
 	// HotKeyRatio is the share of events that belong to one whale player
 	// (p0000000), for the skew levels.
 	HotKeyRatio float64 `yaml:"hot_key_ratio" json:"hot_key_ratio"`
+	// BundleRatio is the share of purchases that are bundles: their item_id
+	// is a plain number, not a store item like "i012" (L6-3). Left out of
+	// the hash when zero, so older specs keep their data.
+	BundleRatio float64 `yaml:"bundle_ratio" json:"bundle_ratio,omitempty"`
 }
 
 // Hash identifies the rows a spec produces.
@@ -166,6 +170,9 @@ func (s Spec) event(r *rand.Rand, date time.Time, d, i int) Event {
 	if e.EventType == Purchase || e.EventType == Refund {
 		item := r.IntN(60)
 		e.ItemID = fmt.Sprintf("i%03d", item)
+		if e.EventType == Purchase && s.BundleRatio > 0 && r.Float64() < s.BundleRatio {
+			e.ItemID = fmt.Sprintf("%d", 9000+item)
+		}
 		amount := prices[item%len(prices)]
 		if !(e.EventType == Purchase && r.Float64() < s.FailedPaymentRatio) {
 			e.AmountCents = &amount

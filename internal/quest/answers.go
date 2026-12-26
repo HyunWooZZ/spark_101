@@ -352,13 +352,13 @@ var answers = map[string]answer{
 		}, 1),
 	},
 	// Paid revenue per catalog item in micros (cents × 10,000), and paid
-	// purchases, each event once (L6-3). Every item id is non-numeric.
+	// purchases, each event once (L6-3). Bundles are not store items.
 	"item_revenue": {
 		keys:   []string{"item_id"},
 		values: []string{"revenue_micros", "purchases"},
 		rule:   "One row per store item: an item_id that is not a plain number (bundles have numeric ids). " + paidRule + " revenue_micros is in millionths of a dollar (cents × 10,000).",
 		start: grouped(func(e gen.Event) (string, []int64, bool) {
-			if !gen.Paid(e) {
+			if !gen.Paid(e) || gen.Bundle(e) {
 				return "", nil, false
 			}
 			return e.ItemID, []int64{*e.AmountCents * 10_000, 1}, true

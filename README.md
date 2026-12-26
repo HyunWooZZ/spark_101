@@ -19,6 +19,7 @@ make up          # k3s + Spark operator + Spark Connect server + Iceberg lake (R
 quest doctor     # is the lab healthy?
 make smoke       # end-to-end test through a Spark Connect client
 make status      # Spark applications and pods
+make clean       # delete the logs and checkpoints of past runs
 ```
 
 | Endpoint | Address |

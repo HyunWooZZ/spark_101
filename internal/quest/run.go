@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,7 +125,19 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		ok = r.program(ctx, l, run, tag, ph.dir)
 	}
 	stopWatch()
+	if ctx.Err() != nil {
+		// Interrupted (Ctrl+C): nothing to grade, but what the run started
+		// still goes. r.app has stopped its own application.
+		if run.Kind != "sparkapp" {
+			r.printf("\n🧹 Interrupted: stopping what the run left on the shared server...\n")
+			r.tidy(ctx, tag, sessions(ph.dir), false)
+		}
+		return nil, fmt.Errorf("%s: interrupted", q.ID)
+	}
 	if err := ph.error(); err != nil {
+		if run.Kind != "sparkapp" {
+			r.tidy(ctx, tag, sessions(ph.dir), false)
+		}
 		return nil, err
 	}
 
@@ -151,6 +162,15 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		}
 	}
 
+	if q.grades("cached_left") {
+		n, err := cachedLeft(ctx, "http://"+UIAddr)
+		if err != nil {
+			r.printf("\n⚠️  Reading the server's Storage page: %v\n", err)
+		} else {
+			sli["cached_left"] = float64(n)
+		}
+	}
+
 	er, err := r.eventLog(ctx, tag, sessions(ph.dir)...)
 	if err != nil {
 		r.printf("\n⚠️  Reading the event log: %v\n", err)
@@ -161,9 +181,9 @@ func (r *Runner) report(ctx context.Context, l *Level, q *Quest) (map[string]flo
 		for k, v := range er.SLIs() {
 			sli[k] = v
 		}
-		if run.Kind != "sparkapp" {
-			r.cancelLeftovers(ctx, er)
-		}
+	}
+	if run.Kind != "sparkapp" {
+		r.tidy(ctx, tag, sessions(ph.dir), ok)
 	}
 	return sli, nil
 }
@@ -272,52 +292,6 @@ func sessions(dir string) []string {
 		return nil
 	}
 	return strings.Fields(string(b))
-}
-
-// cancelLeftovers cancels the jobs a program left running on the shared
-// server (graded as jobs_unfinished first), through the Spark UI, so they
-// do not slow down the next run.
-func (r *Runner) cancelLeftovers(ctx context.Context, er *eventlog.Run) {
-	n := 0
-	client := &http.Client{Timeout: 5 * time.Second}
-	for _, j := range er.Running() {
-		url := fmt.Sprintf("http://%s/jobs/job/kill/?id=%d", UIAddr, j.ID)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
-		if err != nil {
-			continue
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			r.printf("   cancelling job %d through the Spark UI: %v\n", j.ID, err)
-			continue
-		}
-		resp.Body.Close()
-		if resp.StatusCode >= 400 {
-			r.printf("   cancelling job %d through the Spark UI: %s\n", j.ID, resp.Status)
-		}
-		n++
-	}
-	if n == 0 {
-		return
-	}
-	r.printf("\n🧹 Your program left %d jobs running on the shared server; quest cancelled them.\n", n)
-	// A job that does not end is still everyone's problem: as a last
-	// resort, restart the server.
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		time.Sleep(2 * time.Second)
-		left, err := eventlog.Read(filepath.Join(r.Root, ".quest", "spark-events"), er.Tag, er.Sessions...)
-		if err != nil {
-			break
-		}
-		if len(left.Running()) == 0 {
-			return
-		}
-	}
-	r.printf("   They did not stop; restarting the Spark Connect server.\n")
-	if err := crash(ctx, "quest-role=connect-server"); err == nil {
-		_ = ensureServer(ctx, r.printf)
-	}
 }
 
 // grade prints the SLO table and reports whether every SLO is met.

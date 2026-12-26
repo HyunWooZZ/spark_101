@@ -18,6 +18,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# A variant is copied over the level and removed again with git checkout, which
+# would take a learner's uncommitted work with it.
+paths=()
+for LEVEL in "$@"; do paths+=("levels/$LEVEL"); done
+if (( ${#paths[@]} )) && [[ -n "$(git status --porcelain -- "${paths[@]}")" ]]; then
+  echo "::error::uncommitted changes in these levels; commit or stash them first:" >&2
+  git status --short -- "${paths[@]}" >&2
+  exit 1
+fi
+# However this ends, the starter code comes back.
+if (( ${#paths[@]} )); then trap 'git checkout -q -- "${paths[@]}"' EXIT; fi
+
 failures=0
 summary() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

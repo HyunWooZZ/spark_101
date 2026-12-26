@@ -8,24 +8,25 @@ L14-1:
       Read the error of the failed attempts. Where does a temp view live: in your Python process,
       or on the server? And a cached DataFrame?
     - |
-      With Spark Connect, a session's temp views, cached data, and settings are server-side
-      session state. A new session after a restart starts empty. See "Spark Connect overview"
+      With Spark Connect, a session's temp views and settings live on the server, and so does
+      cached data. After a restart, a new session starts empty, on a server with no cache. See "Spark Connect overview"
       in the Spark docs.
     - |
       Put everything a session needs (the view, the cache, the settings) in one function, and
       call it on every new session, including the ones the retry loop creates. Or keep what must
       survive in a table.
   review: |
-    A Spark Connect client holds plans, not data. Temp views, cached relations, session
-    settings, and registered UDFs belong to the session on the server, and the session dies
-    with the server (and expires when idle). Code that depends on them must be able to set them
+    A Spark Connect client holds plans, not data. Temp views, session settings, and registered
+    UDFs belong to the session on the server, and the session dies with the server (and expires
+    when idle). Cached relations belong to the server: they die with it too, but closing the
+    session does not free them. Code that depends on them must be able to set them
     up again; a cache is an optimization that must never be needed for correctness.
 
 L14-2:
   review: |
     cache() is persist(MEMORY_AND_DISK) for DataFrames: lazy, filled by the first action, kept
     on executors, and dropped on executor loss (recomputed from lineage) or server loss (gone
-    with the session).
+    with the server, not with the session).
 
 L14-3:
   review: |

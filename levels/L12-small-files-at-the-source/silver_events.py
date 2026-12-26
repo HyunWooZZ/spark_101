@@ -19,3 +19,4 @@ spark.sql("""
     AS SELECT * FROM clean_events
 """)
 print("silver.events written")
+spark.stop()

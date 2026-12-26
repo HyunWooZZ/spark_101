@@ -22,3 +22,4 @@ activity = (
 
 activity.writeTo("liveops.player_activity").createOrReplace()
 print("liveops.player_activity written")
+spark.stop()

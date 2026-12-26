@@ -92,7 +92,9 @@ quests:
       program: item_revenue.py
       output: finance.item_revenue
       answer: item_revenue
-      data: *studio
+      data:
+        <<: *studio
+        bundle_ratio: 0.1
     slos:
       - sli: wrong_rows
         op: "<="

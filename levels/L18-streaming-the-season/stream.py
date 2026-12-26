@@ -55,7 +55,9 @@ studio.phase("streaming")
 
 for attempt in range(1, ATTEMPTS + 1):
     try:
-        query = query or start(studio.session())
+        if query is None:
+            spark = studio.session()
+            query = start(spark)
         query.awaitTermination()  # raises if the query failed
         break
     except AnalysisException:
@@ -63,7 +65,9 @@ for attempt in range(1, ATTEMPTS + 1):
     except PySparkException as e:  # the server went away, or is still starting
         print(f"attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
         query = None
+        spark.stop()  # the next attempt opens its own session
         if attempt == ATTEMPTS:
             raise
         time.sleep(PAUSE_S)
 print(f"{TABLE} is up to date")
+spark.stop()

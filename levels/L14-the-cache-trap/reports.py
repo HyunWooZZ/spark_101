@@ -24,6 +24,7 @@ paid = (
 paid.cache()
 paid.createOrReplaceTempView("paid")
 
+# Not in a retry, on purpose: what happens to the job if the server goes away here?
 spark.sql("""
     SELECT to_date(event_time) AS day, sum(amount_cents) AS revenue_cents, count(*) AS purchases
     FROM paid GROUP BY to_date(event_time)
@@ -47,7 +48,10 @@ for attempt in range(1, ATTEMPTS + 1):
         raise  # a wrong query or a missing view fails the same way every time
     except PySparkException as e:  # the server went away, or is still starting
         print(f"attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
+        if spark:
+            spark.stop()
         spark = None
         if attempt == ATTEMPTS:
             raise
         time.sleep(PAUSE_S)
+spark.stop()

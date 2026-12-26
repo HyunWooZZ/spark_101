@@ -3,18 +3,21 @@ UV_VERSION := 0.13.15
 DUCKDB_VERSION := v2.0.1
 DUCKDB_ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
-.PHONY: tools up down status restart-connect smoke duckdb build operator
+# Downloads try again when a host has a bad moment (CI met a 503).
+CURL := curl --retry 5 --retry-all-errors
+
+.PHONY: tools up down clean status restart-connect smoke duckdb build operator
 
 ## tools: install k3d and uv if missing, the DuckDB CLI into bin/, and the
 ## Python environment (kubectl comes with the dev container)
 tools: bin/duckdb
-	@command -v k3d >/dev/null || curl -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
-	@command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/$(UV_VERSION)/install.sh | sh
+	@command -v k3d >/dev/null || $(CURL) -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
+	@command -v uv >/dev/null || $(CURL) -LsSf https://astral.sh/uv/$(UV_VERSION)/install.sh | sh
 	uv sync
 
 bin/duckdb:
 	mkdir -p bin
-	curl -sSfL https://github.com/duckdb/duckdb/releases/download/$(DUCKDB_VERSION)/duckdb-cli-linux-$(DUCKDB_ARCH).tar.gz | tar xz -C bin duckdb
+	$(CURL) -sSfL https://github.com/duckdb/duckdb/releases/download/$(DUCKDB_VERSION)/duckdb-cli-linux-$(DUCKDB_ARCH).tar.gz | tar xz -C bin duckdb
 
 ## up: create the k3s cluster and start the lab (takes a few minutes the first time)
 up: tools
@@ -23,6 +26,10 @@ up: tools
 ## down: delete the cluster and all its data
 down:
 	scripts/cluster.sh down
+
+## clean: delete the event logs, phase files, and checkpoints of past runs
+clean:
+	scripts/cluster.sh clean
 
 ## status: show the Spark applications and pods
 status:

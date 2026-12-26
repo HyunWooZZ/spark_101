@@ -31,3 +31,4 @@ studio.phase("written")
 
 days = spark.table(TABLE).count()
 print(f"{TABLE}: {days} days")
+spark.stop()

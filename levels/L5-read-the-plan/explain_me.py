@@ -25,3 +25,4 @@ queries = {
 for name, df in queries.items():
     print(f"\n========== {name} ==========")
     df.explain("formatted")
+spark.stop()

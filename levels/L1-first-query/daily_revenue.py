@@ -26,3 +26,4 @@ daily = (
 
 daily.writeTo("finance.daily_revenue").createOrReplace()
 print("finance.daily_revenue written")
+spark.stop()

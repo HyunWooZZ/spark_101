@@ -50,8 +50,11 @@ while worker.is_alive() and not backfill_finished(50):
 # TODO(L16-2): the report stands in line behind every pending backfill task.
 #              What decides the order?
 sc.addJobTag("report")  # keep: the referee measures the report's wait by this tag
-daily.writeTo("finance.daily_revenue").createOrReplace()
-sc.removeJobTag("report")
-print("finance.daily_revenue written")
-
-worker.join()
+try:
+    daily.writeTo("finance.daily_revenue").createOrReplace()
+    print("finance.daily_revenue written")
+    worker.join()
+finally:
+    # If the report failed, this ends the backfill too: a failed application
+    # must not hold the team's quota until its backfill is done.
+    spark.stop()

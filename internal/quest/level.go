@@ -133,6 +133,11 @@ type SLO struct {
 // completedSLO is graded in every run, on top of the quest's own SLOs.
 var completedSLO = SLO{SLI: "completed", Op: ">=", Target: 1, Why: "Your program must exit without an error, within the time limit."}
 
+// grades reports whether one of q's SLOs is about sli.
+func (q *Quest) grades(sli string) bool {
+	return slices.ContainsFunc(q.SLOs, func(s SLO) bool { return s.SLI == sli })
+}
+
 func (s SLO) Met(v float64) bool {
 	if s.Op == ">=" {
 		return v >= s.Target

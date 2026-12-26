@@ -7,6 +7,7 @@ Run by scripts/lab-smoke.sh: uv run python smoke/smoke.py [write|read]
 import sys
 
 from pyspark.sql import SparkSession, functions as F
+from pyspark.sql.connect.client.retries import DefaultPolicy
 
 REMOTE = "sc://localhost:30152"
 TABLE = "lake.smoke.events"
@@ -15,6 +16,15 @@ ROWS = 1000
 
 def main(mode: str) -> None:
     spark = SparkSession.builder.remote(REMOTE).getOrCreate()
+    try:
+        # As in studio: when the server goes away, fail in seconds.
+        spark.client.set_retry_policies([DefaultPolicy(max_retries=4, max_backoff=2000)])
+        check(spark, mode)
+    finally:
+        spark.stop()
+
+
+def check(spark: SparkSession, mode: str) -> None:
     # quest tags every operation of a quest so the referee can find it in a
     # shared server's event log; the smoke test checks the tag arrives.
     spark.addTag("smoke")

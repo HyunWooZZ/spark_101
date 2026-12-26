@@ -51,6 +51,13 @@ quests:
         why: |
           bronze.events holds about 612,000 rows. Every action recomputes its plan from the
           source unless something kept the result; reading the table twice is 1.2 million.
+      - sli: cached_left
+        op: "<="
+        target: 0
+        unit: relations
+        why: |
+          A cache is the shared server's memory. It outlives your program, so what you do not
+          give back is missing for every other team.
 
   - id: L2-2
     type: quiz
